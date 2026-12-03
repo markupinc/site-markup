@@ -324,7 +324,6 @@ function Carta({ nome, previa }: { nome: string; previa: boolean }) {
         <Bloco i={12}>
           <div className={s.assinatura}>
             <span className={s.assinaturaNome}>Markup Incorporações</span>
-            <div className={s.assinaturaTime}>Time Comercial e Marketing</div>
           </div>
         </Bloco>
         <Bloco i={13}>
