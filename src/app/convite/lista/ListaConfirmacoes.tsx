@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { EVENTO } from "../evento";
 import { formatarZap, soDigitos, supabaseConfigurado } from "../util";
-import { Marca } from "../visual";
+import { Logo } from "../visual";
 import s from "./lista.module.css";
 
 const CHAVE_SENHA = "markup_lista_senha";
@@ -162,9 +162,9 @@ export default function ListaConfirmacoes({ previa }: { previa: boolean }) {
   return (
     <div className={s.raiz}>
       <header className={s.topo}>
-        <Marca tamanho={16} />
+        <Logo largura={96} />
         <div className={s.topoTexto}>
-          <div className={s.topoTitulo}>Almoço de fim de ano</div>
+          <div className={s.topoTitulo}>Premiação de fim de ano</div>
           <div className={s.topoSub}>Confirmações</div>
         </div>
       </header>
@@ -172,7 +172,7 @@ export default function ListaConfirmacoes({ previa }: { previa: boolean }) {
       {registros === null ? (
         <div className={s.entrada}>
           <form className={s.cartaoEntrada} onSubmit={entrar}>
-            <Marca tamanho={22} />
+            <span style={{ display: "flex", justifyContent: "center" }}><Logo largura={140} /></span>
             <h1 className={s.titulo}>Lista de confirmações</h1>
             <p className={s.texto}>Área interna. Digite a senha da lista.</p>
             <input

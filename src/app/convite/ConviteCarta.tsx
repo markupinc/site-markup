@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type
 import { createClient } from "@/lib/supabase/client";
 import { EVENTO } from "./evento";
 import { formatarZap, limparTexto, mascaraZap, normalizarZap, primeiroNome, soDigitos, supabaseConfigurado } from "./util";
-import { Listras, Marca, Selo } from "./visual";
+import { Logo, Selo } from "./visual";
 import s from "./convite.module.css";
 
 const CHAVE_LOCAL = `markup_${EVENTO.evento_id}`;
@@ -55,6 +55,9 @@ function dataDoEvento() {
     semana: new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" }).format(dt),
   };
 }
+// "15/12" a partir de "2026-12-15"
+const dataCurta = () => EVENTO.data.split("-").reverse().slice(0, 2).join("/");
+
 const horaLegivel = (hhmm: string) => {
   const [h, m] = hhmm.split(":");
   return m === "00" ? `${Number(h)}h` : `${Number(h)}h${m}`;
@@ -75,8 +78,8 @@ function janelaDoEvento() {
   return { inicio: fmt(inicio), fim: fmt(fim) };
 }
 
-const TITULO_AGENDA = "Almoço de fim de ano · Markup Incorporações";
-const DESCRICAO_AGENDA = "Almoço de agradecimento aos corretores parceiros da Markup Incorporações.";
+const TITULO_AGENDA = "Premiação de fim de ano Markup";
+const DESCRICAO_AGENDA = "Premiação de fim de ano da Markup Incorporações para os corretores parceiros.";
 
 function salvarNaAgenda() {
   const { inicio, fim } = janelaDoEvento();
@@ -200,7 +203,7 @@ function Envelope({ nome, fase, onAbrir }: { nome: string; fase: number; onAbrir
       </div>
 
       <div className={`${s.entra} ${s.d1}`}>
-        <Marca />
+        <Logo largura={132} />
       </div>
       <div className={`${s.entra} ${s.d2}`}>
         <p className={s.rotulo}>Convite · Fim de ano {EVENTO.ano}</p>
@@ -211,7 +214,8 @@ function Envelope({ nome, fase, onAbrir }: { nome: string; fase: number; onAbrir
           <button type="button" className={s.envelope} onClick={onAbrir} aria-label={`Abrir o convite de ${nome}`}>
             <span className={s.fundo} />
             <span className={s.previa}>
-              <Listras tamanho={34} />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/convite/simbolo.png" alt="" style={{ width: "22%", height: "auto" }} />
               <span className={s.previaLinha} style={{ width: "58%" }} />
               <span className={s.previaLinha} style={{ width: "38%" }} />
             </span>
@@ -253,8 +257,7 @@ function Carta({ nome, previa }: { nome: string; previa: boolean }) {
     <main className={s.telaCarta}>
       <article className={s.carta}>
         <header className={s.cabecalho}>
-          <Listras tamanho={36} />
-          <Marca claro tamanho={20} />
+          <Logo claro largura={150} />
           <span className={s.fio} />
         </header>
 
@@ -314,7 +317,9 @@ function Carta({ nome, previa }: { nome: string; previa: boolean }) {
           </p>
         </Bloco>
         <Bloco i={11}>
-          <p className={`${s.texto} ${s.saudacao}`}>Esperamos você lá. Obrigado por cada venda deste ano.</p>
+          <p className={`${s.texto} ${s.saudacao}`}>
+            Esperamos você lá. Obrigado por cada venda deste ano. E se prepare: 2027 vem com ainda mais novidades pra gente construir junto.
+          </p>
         </Bloco>
         <Bloco i={12}>
           <div className={s.assinatura}>
@@ -342,13 +347,14 @@ function Bloco({ i, children }: { i: number; children: ReactNode }) {
 function CartaoEvento({ nome, previa }: { nome: string; previa: boolean }) {
   const data = TEM_DATA ? dataDoEvento() : null;
   return (
-    <section className={s.cartao} aria-label="Almoço de fim de ano">
+    <section className={s.cartao} aria-label="Premiação de fim de ano Markup">
       <div className={s.cartaoRotulo}>VOCÊ É NOSSO CONVIDADO</div>
       <h2 className={s.cartaoTitulo}>
-        Almoço de fim de ano
+        Premiação de fim de ano
         <br />
-        no {EVENTO.local}
+        Markup
       </h2>
+      {TEM_DATA && TEM_HORA && <div className={s.cartaoQuando}>{dataCurta()} · {EVENTO.hora} às {EVENTO.fim || "—"}</div>}
 
       <div className={s.grade}>
         <div>
@@ -364,7 +370,7 @@ function CartaoEvento({ nome, previa }: { nome: string; previa: boolean }) {
         <div>
           <div className={s.itemRotulo}>HORÁRIO</div>
           <div className={s.itemValor}>{TEM_HORA ? horaLegivel(EVENTO.hora) : "A confirmar"}</div>
-          {TEM_HORA && <div className={s.itemSub}>almoço</div>}
+          {TEM_HORA && <div className={s.itemSub}>{/^\d{2}:\d{2}$/.test(EVENTO.fim) ? `até ${horaLegivel(EVENTO.fim)}` : "almoço"}</div>}
         </div>
       </div>
 

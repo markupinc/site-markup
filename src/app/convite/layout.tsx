@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Poppins, Cormorant_Garamond } from "next/font/google";
 
-// Convite do almoço de fim de ano e lista interna: fora do menu, do sitemap e do Google.
+// Convite da Premiação de fim de ano Markup e lista interna: fora do menu, do sitemap e do Google.
 const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["600", "700"] });
 const cormorant = Cormorant_Garamond({
   variable: "--font-cormorant",

@@ -1,49 +1,19 @@
-// Elementos visuais do convite: marca em texto, símbolo de listras e selo de cera.
-// Não há logo oficial em SVG no repositório, então a marca é desenhada em texto.
+// Elementos visuais do convite: logo oficial da Markup e selo de cera.
+// As imagens em public/convite/ saem de public/assets/logo.png: "claro" é o logo como é
+// (para fundo preto), "escuro" troca o branco por preto (para fundo branco) e
+// "simbolo-selo" é só o símbolo do M em relevo, para o disco do selo.
 
-/** "MARKUP" em Poppins 700 espaçado, com "INCORPORAÇÕES" pequeno e azul embaixo. */
-export function Marca({ claro = false, tamanho = 22 }: { claro?: boolean; tamanho?: number }) {
+/** Logo oficial da Markup (símbolo + MARKUP + INCORPORAÇÕES). */
+export function Logo({ claro = false, largura }: { claro?: boolean; largura: number }) {
   return (
-    <span style={{ display: "inline-flex", flexDirection: "column", alignItems: "center", lineHeight: 1 }}>
-      <span
-        style={{
-          fontFamily: "var(--font-poppins), sans-serif",
-          fontWeight: 700,
-          fontSize: tamanho,
-          letterSpacing: "0.32em",
-          marginRight: "-0.32em", // compensa o espaçamento da última letra para centralizar
-          color: claro ? "#FFFFFF" : "#0A0A0A",
-        }}
-      >
-        MARKUP
-      </span>
-      <span
-        style={{
-          fontFamily: "var(--font-inter), sans-serif",
-          fontWeight: 600,
-          fontSize: Math.max(7, Math.round(tamanho * 0.36)),
-          letterSpacing: "0.34em",
-          marginRight: "-0.34em",
-          marginTop: Math.round(tamanho * 0.32),
-          color: "#00AEEF",
-        }}
-      >
-        INCORPORAÇÕES
-      </span>
-    </span>
-  );
-}
-
-const LISTRAS = [0, 1, 2, 3, 4, 5].map((i) => ({ x1: 5 + i * 6.2, y1: 40, x2: 15 + i * 6.2, y2: 8 }));
-
-/** 6 barras diagonais paralelas: as 4 primeiras azuis, as 2 últimas na cor final. */
-export function Listras({ tamanho = 32, corFinal = "#FFFFFF" }: { tamanho?: number; corFinal?: string }) {
-  return (
-    <svg width={tamanho} height={tamanho} viewBox="0 0 48 48" aria-hidden="true" focusable="false">
-      {LISTRAS.map((l, i) => (
-        <line key={i} {...l} stroke={i < 4 ? "#00AEEF" : corFinal} strokeWidth={3.4} strokeLinecap="round" />
-      ))}
-    </svg>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={claro ? "/convite/logo-claro.png" : "/convite/logo-escuro.png"}
+      alt="Markup Incorporações"
+      width={largura}
+      height={Math.round((largura * 365) / 640)}
+      style={{ display: "block", width: largura, maxWidth: "100%", height: "auto" }}
+    />
   );
 }
 
@@ -59,7 +29,7 @@ const CERA = (() => {
   return `M${pts.join(" L")} Z`;
 })();
 
-/** Selo de cera azul com o símbolo de listras em relevo no disco central. */
+/** Selo de cera azul com o símbolo do M da Markup em relevo no disco central. */
 export function Selo() {
   return (
     <svg viewBox="-50 -50 100 100" width="100%" height="100%" aria-hidden="true" focusable="false" style={{ display: "block", overflow: "visible" }}>
@@ -80,15 +50,8 @@ export function Selo() {
       <path d={CERA} fill="none" stroke="#00465F" strokeOpacity={0.45} strokeWidth={1.2} />
       <circle r={30} fill="url(#convite-disco)" stroke="#C9F1FF" strokeOpacity={0.55} strokeWidth={1.2} />
       <circle r={27} fill="none" stroke="#003B52" strokeOpacity={0.45} strokeWidth={1.4} />
-      {/* listras em relevo: luz deslocada + traço escuro */}
-      <g transform="translate(-17 -17) scale(0.708)">
-        {LISTRAS.map((l, i) => (
-          <line key={`luz${i}`} x1={l.x1 - 1} y1={l.y1 - 1} x2={l.x2 - 1} y2={l.y2 - 1} stroke="#D6F5FF" strokeOpacity={0.7} strokeWidth={3.6} strokeLinecap="round" />
-        ))}
-        {LISTRAS.map((l, i) => (
-          <line key={`sombra${i}`} {...l} stroke={i < 4 ? "#00597A" : "#E8F9FF"} strokeWidth={3.4} strokeLinecap="round" />
-        ))}
-      </g>
+      {/* símbolo do M prensado na cera */}
+      <image href="/convite/simbolo-selo.png" x={-21} y={-12.6} width={42} height={25.2} />
       <ellipse cx={-15} cy={-20} rx={14} ry={7} fill="#FFFFFF" opacity={0.32} transform="rotate(-32 -15 -20)" />
     </svg>
   );
