@@ -1,0 +1,266 @@
+/* Lista interna de confirmações do almoço */
+
+.raiz {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f4f9fc;
+  color: #0a0a0a;
+  font-family: var(--font-inter), sans-serif;
+}
+
+.topo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px clamp(16px, 4vw, 40px);
+  background: #ffffff;
+  border-bottom: 1px solid #e3edf3;
+}
+.topoTexto {
+  text-align: right;
+  line-height: 1.3;
+}
+.topoTitulo {
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+}
+.topoSub {
+  font-size: 12px;
+  color: #6b6b6b;
+}
+
+/* ---- Entrada ---- */
+.entrada {
+  display: flex;
+  justify-content: center;
+  padding: clamp(40px, 10vh, 96px) 16px;
+}
+.cartaoEntrada {
+  width: 100%;
+  max-width: 400px;
+  padding: 36px 28px 30px;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 20px 50px -28px rgba(0, 45, 75, 0.35);
+  text-align: center;
+}
+.titulo {
+  margin: 22px 0 6px;
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 700;
+  font-size: 20px;
+}
+.texto {
+  margin: 0 0 22px;
+  font-size: 14px;
+  color: #6b6b6b;
+}
+.input {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #cfdde6;
+  background: #ffffff;
+  font-family: var(--font-inter), sans-serif;
+  font-size: 16px;
+  outline: none;
+}
+.input:focus {
+  border-color: #00aeef;
+  box-shadow: 0 0 0 3px rgba(0, 174, 239, 0.18);
+}
+.botaoPreto {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: #0a0a0a;
+  color: #ffffff;
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+.botaoPreto:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.botaoLargo {
+  width: 100%;
+  height: 48px;
+  margin-top: 12px;
+}
+.botaoClaro {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #cfdde6;
+  background: #ffffff;
+  color: #0a0a0a;
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+.botaoClaro:hover {
+  border-color: #00aeef;
+}
+.erro {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #c4472f;
+}
+
+/* ---- Painel ---- */
+.painel {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: clamp(24px, 4vw, 40px) clamp(16px, 4vw, 40px) 56px;
+}
+.resumo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+.total {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.totalNumero {
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 700;
+  font-size: clamp(44px, 7vw, 60px);
+  line-height: 1;
+}
+.totalRotulo {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: #6b6b6b;
+}
+.novos {
+  font-size: 14px;
+  font-weight: 600;
+  color: #00aeef;
+}
+.botoes {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.busca {
+  margin-bottom: 16px;
+}
+
+.tabelaCaixa {
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 14px 40px -30px rgba(0, 45, 75, 0.4);
+  overflow: hidden;
+}
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tabela th {
+  padding: 12px 16px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #6b6b6b;
+  background: #f8fbfd;
+  border-bottom: 1px solid #e3edf3;
+}
+.tabela td {
+  padding: 13px 16px;
+  border-bottom: 1px solid #eef3f6;
+  vertical-align: top;
+}
+.tabela tr:last-child td {
+  border-bottom: 0;
+}
+.numero {
+  color: #9aa5ae;
+  width: 48px;
+}
+.nome {
+  font-weight: 700;
+}
+.zap {
+  color: #00739e;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.zap:hover {
+  text-decoration: underline;
+}
+.vazio {
+  padding: 40px 16px;
+  text-align: center;
+  color: #6b6b6b;
+}
+.atualizado {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #6b6b6b;
+}
+
+/* No celular, cada linha vira um cartão */
+@media (max-width: 640px) {
+  .tabela thead {
+    display: none;
+  }
+  .tabela,
+  .tabela tbody,
+  .tabela tr,
+  .tabela td {
+    display: block;
+    width: 100%;
+  }
+  .tabela tr {
+    padding: 12px 16px;
+    border-bottom: 1px solid #eef3f6;
+  }
+  .tabela tr:last-child {
+    border-bottom: 0;
+  }
+  .tabela td {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border: 0;
+    text-align: right;
+  }
+  .tabela td::before {
+    content: attr(data-rotulo);
+    flex-shrink: 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #9aa5ae;
+    text-align: left;
+  }
+  .numero {
+    width: auto;
+  }
+}
