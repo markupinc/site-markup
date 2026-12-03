@@ -36,13 +36,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.8,
     },
-    {
+  ];
+
+  // A página do Blog só entra no sitemap quando há post publicado
+  if (blogPosts && blogPosts.length > 0) {
+    entries.push({
       url: `${BASE_URL}/blog`,
       lastModified: new Date(),
       changeFrequency: "daily",
       priority: 0.7,
-    },
-  ];
+    });
+  }
 
   // Empreendimento pages
   if (empreendimentos) {

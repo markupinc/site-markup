@@ -251,7 +251,7 @@ function Envelope({ nome, fase, onAbrir }: { nome: string; fase: number; onAbrir
 }
 
 function Carta({ nome, previa }: { nome: string; previa: boolean }) {
-  const nomeCarta = nome || "Corretor parceiro";
+  const nomeCarta = nome || "corretor parceiro";
 
   return (
     <main className={s.telaCarta}>
@@ -262,7 +262,7 @@ function Carta({ nome, previa }: { nome: string; previa: boolean }) {
         </header>
 
         <Bloco i={0}>
-          <p className={`${s.texto} ${s.saudacao}`}>{nomeCarta},</p>
+          <p className={`${s.texto} ${s.saudacao}`}>Prezado(a) {nomeCarta},</p>
         </Bloco>
         <Bloco i={1}>
           <p className={s.texto}>
@@ -318,7 +318,7 @@ function Carta({ nome, previa }: { nome: string; previa: boolean }) {
         </Bloco>
         <Bloco i={11}>
           <p className={`${s.texto} ${s.saudacao}`}>
-            Esperamos você lá. Obrigado por cada venda deste ano. E se prepare: 2027 vem com ainda mais novidades pra gente construir junto.
+            Esperamos você lá. Obrigado por cada venda deste ano. E se prepare: 2027 vem com ainda mais novidades pra gente construir juntos.
           </p>
         </Bloco>
         <Bloco i={12}>

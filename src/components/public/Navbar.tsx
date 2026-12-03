@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { createClient } from "@/lib/supabase/client";
 
 interface NavbarProps {
   logoSrc: string;
@@ -61,6 +62,27 @@ export default function Navbar({ logoSrc }: NavbarProps) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
+  // O link do Blog só aparece quando há post publicado
+  const [temBlog, setTemBlog] = useState(false);
+  const links = temBlog ? navLinks : navLinks.filter((l) => l.href !== "/blog");
+
+  useEffect(() => {
+    let ativo = true;
+    (async () => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { count } = await (createClient().from("blog_posts") as any)
+          .select("id", { count: "exact", head: true })
+          .eq("publicado", true);
+        if (ativo) setTemBlog((count ?? 0) > 0);
+      } catch {
+        // sem acesso ao banco: o Blog fica escondido
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 50);
@@ -120,7 +142,7 @@ export default function Navbar({ logoSrc }: NavbarProps) {
 
       {/* Desktop Navigation */}
       <nav className="hidden md:flex items-center">
-        {navLinks.map((link) => (
+        {links.map((link) => (
           <a
             key={link.href}
             href={link.href}
@@ -308,7 +330,7 @@ export default function Navbar({ logoSrc }: NavbarProps) {
 
             {/* Drawer Navigation Links */}
             <nav style={{ padding: "24px 20px" }}>
-              {navLinks.map((link) => (
+              {links.map((link) => (
                 <a
                   key={link.href}
                   href={link.href}
