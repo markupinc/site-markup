@@ -1,13 +1,25 @@
 import type { Metadata } from "next";
-import { Poppins, Cormorant_Garamond } from "next/font/google";
+import localFont from "next/font/local";
 
 // Convite da Premiação de fim de ano Markup e lista interna: fora do menu, do sitemap e do Google.
-const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["600", "700"] });
-const cormorant = Cormorant_Garamond({
+// Fontes embutidas (subconjunto latin do Google Fonts, licença OFL): next/font/google às vezes
+// quebra o build no EasyPanel ("next/font/google queries have exactly one entry").
+const poppins = localFont({
+  variable: "--font-poppins",
+  src: [
+    { path: "./fontes/poppins-600.woff2", weight: "600", style: "normal" },
+    { path: "./fontes/poppins-700.woff2", weight: "700", style: "normal" },
+  ],
+  display: "swap",
+});
+// Cormorant Garamond vem como fonte variável: um arquivo cobre 400 e 500.
+const cormorant = localFont({
   variable: "--font-cormorant",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  style: ["normal", "italic"],
+  src: [
+    { path: "./fontes/cormorant-garamond.woff2", weight: "400 500", style: "normal" },
+    { path: "./fontes/cormorant-garamond-italic.woff2", weight: "400 500", style: "italic" },
+  ],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
