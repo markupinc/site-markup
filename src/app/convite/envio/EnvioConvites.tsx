@@ -10,8 +10,9 @@ import s from "./envio.module.css";
 
 // Mesma senha (e mesma sessão) da lista de confirmações
 const CHAVE_SENHA = "markup_lista_senha";
-const CHAVE_MODELOS = "markup_envio_modelos_v2";
+const CHAVE_MODELOS = "markup_envio_modelos_v3";
 
+// Sem data, hora e local de propósito: o corretor abre o convite para ver os detalhes.
 // Três modelos que se alternam pela posição na lista (1º → Modelo 1, 2º → Modelo 2, 3º → Modelo 3,
 // 4º → Modelo 1…): textos diferentes reduzem o risco de o WhatsApp tratar os envios como spam.
 // *texto* sai em negrito no WhatsApp.
@@ -20,29 +21,21 @@ const MODELOS_PADRAO = [
 
 Sua parceria, sua dedicação e a confiança que você teve na Markup fizeram este ano especial. E a gente quer te agradecer pessoalmente.
 
-Você é nosso convidado na *Premiação de fim de ano Markup*:
-🗓️ 15/12 (terça-feira)
-🕛 Das 12h às 15h30
-📍 Marô, Pajuçara
+Você é nosso convidado na *Premiação de fim de ano Markup*. Preparamos um convite especial pra você, com todos os detalhes.
 
-O convite é pessoal e intransferível. Abra pelo link e confirme sua presença:
+O convite é pessoal, é individual e intransferível. Abra pelo link e confirme sua presença.
 {link}`,
   `{nome}, tudo certo por aí?
 
-Esse ano não teria sido o mesmo sem você. Por isso, a Markup quer te receber na *Premiação de fim de ano*, dia *15/12*, das 12h às 15h30, no Marô (Pajuçara).
+Esse ano não teria sido o mesmo sem você. Por isso, a Markup quer te receber na *Premiação de fim de ano*. Seu convite já está pronto, com todos os detalhes.
 
-Seu convite já está pronto, é só abrir e confirmar:
-👉 {link}
-
-Contamos com a sua presença!`,
+O convite é pessoal, é individual e intransferível. Abra pelo link e confirme sua presença.
+👉 {link}`,
   `Oi, {nome}! ✨
 
-Fechar o ano sem celebrar com você não faria sentido. Por isso, separamos um lugar especial pra você na *Premiação de fim de ano Markup*, um almoço pra comemorar tudo o que construímos juntos.
+Fechar o ano sem celebrar com você não faria sentido. Por isso, separamos um lugar especial pra você na *Premiação de fim de ano Markup*, pra comemorar tudo o que construímos juntos.
 
-📅 Terça, 15/12 · 12h às 15h30
-📍 Marô · Pajuçara
-
-Confirme sua presença por aqui:
+O convite é pessoal, é individual e intransferível. Abra pelo link e confirme sua presença.
 {link}`,
 ];
 
