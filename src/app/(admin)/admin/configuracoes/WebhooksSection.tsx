@@ -91,27 +91,18 @@ export default function WebhooksSection() {
   async function handleTest(hook: Webhook) {
     setTestingId(hook.id);
     try {
-      const res = await fetch(hook.url, {
+      // Sai do servidor (sem bloqueio de CORS) com um lead de exemplo igual a um real
+      const res = await fetch("/api/webhooks/testar", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Markup-Event": "test",
-        },
-        body: JSON.stringify({
-          evento: "test",
-          enviado_em: new Date().toISOString(),
-          data: {
-            nome: "Teste de Webhook",
-            telefone: "82999999999",
-            email: "teste@markupinc.com.br",
-            mensagem: "Este é um disparo de teste.",
-          },
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: hook.id }),
       });
-      alert(
-        res.ok
-          ? `OK — HTTP ${res.status}`
-          : `Falhou — HTTP ${res.status}: ${res.statusText}`
+      const json = await res.json().catch(() => ({}));
+      alert(json.ok ? `OK — HTTP ${json.status}` : `Falhou — ${json.erro || `HTTP ${json.status ?? res.status}`}`);
+      setHooks((prev) =>
+        prev.map((h) =>
+          h.id === hook.id ? { ...h, ultimo_status: json.status ?? null, ultimo_erro: json.erro ?? null, ultimo_disparo_em: new Date().toISOString() } : h
+        )
       );
     } catch (e) {
       alert(`Erro: ${e instanceof Error ? e.message : "desconhecido"}`);

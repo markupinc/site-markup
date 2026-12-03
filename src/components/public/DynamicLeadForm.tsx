@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import type { CampoFormulario } from "@/types/database";
 import { trackSignupConversion } from "@/lib/tracking/googleAds";
+import { lerAtribuicao } from "@/lib/tracking/atribuicao";
 
 const labelStyle: React.CSSProperties = {
   display: "block",
@@ -50,6 +51,7 @@ export default function DynamicLeadForm({
   empreendimentoNome,
   campos,
 }: Props) {
+  const armadilha = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">(
     "idle"
   );
@@ -64,48 +66,6 @@ export default function DynamicLeadForm({
   const [respostas, setRespostas] = useState<Record<string, string | string[]>>(
     {}
   );
-  const [attribution, setAttribution] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const data: Record<string, string> = {};
-    const params = new URLSearchParams(window.location.search);
-    for (const key of [
-      "utm_source",
-      "utm_medium",
-      "utm_campaign",
-      "utm_content",
-      "utm_term",
-    ]) {
-      const v = params.get(key);
-      if (v) data[key] = v;
-    }
-    if (!data.utm_source) {
-      try {
-        const stored = sessionStorage.getItem("markup_lead_attribution");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          for (const key of [
-            "utm_source",
-            "utm_medium",
-            "utm_campaign",
-            "utm_content",
-            "utm_term",
-          ]) {
-            if (!data[key] && parsed[key]) data[key] = parsed[key];
-          }
-          if (parsed.referrer) data.referrer = parsed.referrer;
-        }
-      } catch {}
-    }
-    if (!data.referrer) {
-      const ref = document.referrer || "";
-      if (ref && !ref.startsWith(window.location.origin)) {
-        data.referrer = ref;
-      }
-    }
-    setAttribution(data);
-  }, []);
-
   const camposOrdenados = [...campos].sort((a, b) => a.ordem - b.ordem);
 
   const isCampoVisivel = (campo: CampoFormulario): boolean => {
@@ -177,7 +137,8 @@ export default function DynamicLeadForm({
         telefone: basic.telefone,
         origem: "site",
         pagina_origem: window.location.href,
-        ...attribution,
+        ...lerAtribuicao(),
+        website: armadilha.current?.value || undefined,
       };
       if (basic.email) body.email = basic.email;
       if (basic.mensagem) body.mensagem = basic.mensagem;
@@ -227,6 +188,16 @@ export default function DynamicLeadForm({
 
   return (
     <form onSubmit={onSubmit} noValidate>
+      {/* Armadilha anti-robô: invisível para pessoas */}
+      <input
+        ref={armadilha}
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+      />
       <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
         {/* Campos padrão */}
         <div>

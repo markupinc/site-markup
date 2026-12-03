@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { trackSignupConversion } from "@/lib/tracking/googleAds";
+import { lerAtribuicao } from "@/lib/tracking/atribuicao";
 
 const leadSchema = z.object({
   nome: z.string().min(2, "Informe seu nome"),
@@ -26,61 +27,11 @@ export default function LeadForm({
   empreendimentoId,
   empreendimentoNome,
 }: LeadFormProps) {
+  const armadilha = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">(
     "idle"
   );
   const [errorMessage, setErrorMessage] = useState("");
-  const [attribution, setAttribution] = useState<Record<string, string>>({});
-
-  useEffect(() => {
-    const data: Record<string, string> = {};
-
-    // 1. UTMs da URL atual têm prioridade
-    const params = new URLSearchParams(window.location.search);
-    for (const key of [
-      "utm_source",
-      "utm_medium",
-      "utm_campaign",
-      "utm_content",
-      "utm_term",
-    ]) {
-      const v = params.get(key);
-      if (v) data[key] = v;
-    }
-
-    // 2. Senão usa o que está em sessionStorage (primeira atribuição da sessão)
-    if (!data.utm_source) {
-      try {
-        const stored = sessionStorage.getItem("markup_lead_attribution");
-        if (stored) {
-          const parsed = JSON.parse(stored);
-          for (const key of [
-            "utm_source",
-            "utm_medium",
-            "utm_campaign",
-            "utm_content",
-            "utm_term",
-          ]) {
-            if (!data[key] && parsed[key]) data[key] = parsed[key];
-          }
-          if (parsed.referrer) data.referrer = parsed.referrer;
-        }
-      } catch {
-        // ignora
-      }
-    }
-
-    // 3. Captura referrer atual se não tiver vindo do storage
-    if (!data.referrer) {
-      const ref = document.referrer || "";
-      if (ref && !ref.startsWith(window.location.origin)) {
-        data.referrer = ref;
-      }
-    }
-
-    setAttribution(data);
-  }, []);
-
   const {
     register,
     handleSubmit,
@@ -98,7 +49,8 @@ export default function LeadForm({
         telefone: data.telefone,
         origem: "site",
         pagina_origem: window.location.href,
-        ...attribution,
+        ...lerAtribuicao(),
+        website: armadilha.current?.value || undefined,
       };
 
       if (data.email) body.email = data.email;
@@ -184,6 +136,16 @@ export default function LeadForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} noValidate>
+      {/* Armadilha anti-robô: invisível para pessoas */}
+      <input
+        ref={armadilha}
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        style={{ position: "absolute", left: "-9999px", width: 1, height: 1, opacity: 0 }}
+      />
       <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
         {/* Nome */}
         <div>

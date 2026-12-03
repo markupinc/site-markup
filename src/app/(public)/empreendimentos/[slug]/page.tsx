@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import Navbar from "@/components/public/Navbar";
 import Footer from "@/components/public/Footer";
 import FadeInOnScroll from "@/components/public/FadeInOnScroll";
-import KarteiraForm from "@/components/public/KarteiraForm";
+import DynamicLeadForm from "@/components/public/DynamicLeadForm";
+import type { CampoFormulario } from "@/types/database";
 import GalleryTabs from "@/components/public/GalleryTabs";
 import PlantasSection from "@/components/public/PlantasSection";
 
@@ -70,6 +71,14 @@ export default async function EmpreendimentoDetailPage({ params }: Props) {
     .from("empreendimento_diferenciais").select("*").eq("empreendimento_id", emp.id).order("ordem")) as any;
   const { data: plantasData } = (await supabase
     .from("empreendimento_plantas").select("*").eq("empreendimento_id", emp.id).order("ordem")) as any;
+  // Campos extras do formulário do empreendimento (Admin → Empreendimentos → Formulário), se ativo
+  const { data: formData } = (await supabase
+    .from("empreendimento_formularios")
+    .select("campos, ativo")
+    .eq("empreendimento_id", emp.id)
+    .eq("ativo", true)
+    .maybeSingle()) as { data: { campos: CampoFormulario[]; ativo: boolean } | null };
+  const formCampos: CampoFormulario[] = formData?.campos || [];
 
   const gallery = (imagens ?? []).filter((img: any) => img.categoria !== "planta");
   const plantas = plantasData ?? [];
@@ -375,8 +384,8 @@ export default async function EmpreendimentoDetailPage({ params }: Props) {
             }}>
               Preencha o formulário abaixo para entrar em contato conosco.
             </p>
-            {/* Formulário da Karteira: o lead vai direto para o CRM */}
-            <KarteiraForm empreendimentoSlug={slug} />
+            {/* Formulário do site: salva o lead e dispara os webhooks (Make) com UTMs e gclid */}
+            <DynamicLeadForm empreendimentoId={emp.id} empreendimentoNome={emp.nome} campos={formCampos} />
           </div>
         </FadeInOnScroll>
       </section>
