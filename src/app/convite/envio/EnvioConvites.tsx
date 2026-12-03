@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { EVENTO } from "../evento";
 import { formatarZap, limparTexto, mascaraZap, normalizarZap, primeiroNome, soDigitos, supabaseConfigurado } from "../util";
@@ -10,13 +10,50 @@ import s from "./envio.module.css";
 
 // Mesma senha (e mesma sessão) da lista de confirmações
 const CHAVE_SENHA = "markup_lista_senha";
-const CHAVE_MENSAGEM = "markup_envio_mensagem";
+const CHAVE_MODELOS = "markup_envio_modelos_v2";
 
-const MENSAGEM_PADRAO = `Olá, {nome}! Tudo bem?
+// Três modelos que se alternam pela posição na lista (1º → Modelo 1, 2º → Modelo 2, 3º → Modelo 3,
+// 4º → Modelo 1…): textos diferentes reduzem o risco de o WhatsApp tratar os envios como spam.
+// *texto* sai em negrito no WhatsApp.
+const MODELOS_PADRAO = [
+  `Olá, {nome}! Tudo bem? 😊
 
-A Markup preparou um convite especial pra você: a Premiação de fim de ano Markup, dia 15/12, das 12h às 15h30, no Marô.
+Sua parceria, sua dedicação e a confiança que você teve na Markup fizeram este ano especial. E a gente quer te agradecer pessoalmente.
 
-Abra o seu convite e confirme sua presença por lá: {link}`;
+Você é nosso convidado na *Premiação de fim de ano Markup*:
+🗓️ 15/12 (terça-feira)
+🕛 Das 12h às 15h30
+📍 Marô, Pajuçara
+
+O convite é pessoal e intransferível. Abra pelo link e confirme sua presença:
+{link}`,
+  `{nome}, tudo certo por aí?
+
+Esse ano não teria sido o mesmo sem você. Por isso, a Markup quer te receber na *Premiação de fim de ano*, dia *15/12*, das 12h às 15h30, no Marô (Pajuçara).
+
+Seu convite já está pronto, é só abrir e confirmar:
+👉 {link}
+
+Contamos com a sua presença!`,
+  `Oi, {nome}! ✨
+
+Fechar o ano sem celebrar com você não faria sentido. Por isso, separamos um lugar especial pra você na *Premiação de fim de ano Markup*, um almoço pra comemorar tudo o que construímos juntos.
+
+📅 Terça, 15/12 · 12h às 15h30
+📍 Marô · Pajuçara
+
+Confirme sua presença por aqui:
+{link}`,
+];
+
+/** Mostra *negrito* e _itálico_ como no WhatsApp, sem usar HTML. */
+function formatoZap(texto: string): ReactNode[] {
+  return texto.split(/(\*[^*\n]+\*|_[^_\n]+_)/g).map((p, i) => {
+    if (p.length > 2 && p.startsWith("*") && p.endsWith("*")) return <strong key={i}>{p.slice(1, -1)}</strong>;
+    if (p.length > 2 && p.startsWith("_") && p.endsWith("_")) return <em key={i}>{p.slice(1, -1)}</em>;
+    return p;
+  });
+}
 
 const MSG = {
   senha: "Senha incorreta.",
@@ -80,10 +117,15 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   const [erro, setErro] = useState("");
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
-  const [mensagem, setMensagem] = useState(MENSAGEM_PADRAO);
+  const [modelos, setModelos] = useState<string[]>(MODELOS_PADRAO);
+  const [modeloAberto, setModeloAberto] = useState(0);
   const [rascunho, setRascunho] = useState<Record<string, { nome: string; whatsapp: string }>>({});
   const [situacao, setSituacao] = useState<Record<string, { texto: string; erro?: boolean }>>({});
   const [copiado, setCopiado] = useState("");
+  const [uazapi, setUazapi] = useState<{ configurado: boolean; servidor: string; token: string } | null>(null);
+  const [formUazapi, setFormUazapi] = useState({ aberto: false, servidor: "", token: "" });
+  const [msgUazapi, setMsgUazapi] = useState<{ texto: string; erro?: boolean } | null>(null);
+  const [enviando, setEnviando] = useState<Record<string, boolean>>({});
   const [novo, setNovo] = useState({ nome: "", whatsapp: "" });
   const [msgNovo, setMsgNovo] = useState<{ texto: string; erro?: boolean } | null>(null);
 
@@ -107,6 +149,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
         const lista = dadosDePrevia();
         setConvidados(lista);
         preencherRascunhos(lista);
+        setUazapi({ configurado: true, servidor: "https://exemplo.uazapi.com", token: "••••abcd" });
         return;
       }
       if (!supabaseConfigurado) {
@@ -119,6 +162,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
       } catch {}
       setConvidados(lista);
       preencherRascunhos(lista);
+      consultarUazapi(comSenha);
     } catch (e) {
       if (String((e as Error).message).includes("senha_incorreta")) sairPorSenha();
       else setErro(MSG.falha);
@@ -130,8 +174,8 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   // Prévia: dados de teste. Senão, reaproveita a senha desta aba (a mesma da lista).
   useEffect(() => {
     try {
-      const salva = localStorage.getItem(CHAVE_MENSAGEM);
-      if (salva) setMensagem(salva);
+      const salvos = JSON.parse(localStorage.getItem(CHAVE_MODELOS) || "null");
+      if (Array.isArray(salvos) && salvos.length === MODELOS_PADRAO.length && salvos.every((t) => typeof t === "string")) setModelos(salvos);
     } catch {}
     if (previa) {
       carregar("");
@@ -147,16 +191,22 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  function mudarMensagem(texto: string) {
-    setMensagem(texto);
-    try {
-      localStorage.setItem(CHAVE_MENSAGEM, texto);
-    } catch {}
+  function mudarModelo(i: number, texto: string) {
+    setModelos((atuais) => {
+      const novos = atuais.map((t, j) => (j === i ? texto : t));
+      try {
+        localStorage.setItem(CHAVE_MODELOS, JSON.stringify(novos));
+      } catch {}
+      return novos;
+    });
   }
 
   const linkDe = (c: Convidado) => `${window.location.origin}/convite/${c.codigo}`;
-  const mensagemDe = (c: Convidado) =>
-    mensagem.replaceAll("{nome_completo}", c.nome).replaceAll("{nome}", primeiroNome(c.nome)).replaceAll("{link}", linkDe(c));
+  // Modelo de cada convidado: alterna pela posição na lista (não muda com filtro ou busca)
+  const modeloDe = (c: Convidado) => Math.max(0, (convidados || []).findIndex((x) => x.codigo === c.codigo)) % MODELOS_PADRAO.length;
+  const preencher = (texto: string, c: Convidado) =>
+    texto.replaceAll("{nome_completo}", c.nome).replaceAll("{nome}", primeiroNome(c.nome)).replaceAll("{link}", linkDe(c));
+  const mensagemDe = (c: Convidado) => preencher(modelos[modeloDe(c)], c);
 
   async function copiar(texto: string, chave: string) {
     try {
@@ -168,18 +218,80 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     }
   }
 
-  async function enviar(c: Convidado) {
-    if (!c.whatsapp) return;
-    // abre o WhatsApp já no clique (fora disso o navegador pode bloquear a janela)
-    window.open(`https://wa.me/55${c.whatsapp}?text=${encodeURIComponent(mensagemDe(c))}`, "_blank", "noopener");
-    const agora = new Date().toISOString();
-    setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: agora } : x)) : lista));
-    if (previa) return;
+  async function api(caminho: string, corpo: Record<string, unknown>) {
+    const r = await fetch(caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ senha, ...corpo }) });
+    const json = await r.json().catch(() => ({}));
+    if (json?.erro === "senha_incorreta") {
+      sairPorSenha();
+      throw new Error("senha_incorreta");
+    }
+    return json;
+  }
+
+  async function consultarUazapi(comSenha = senha) {
     try {
-      await rpc("marcar_convite_enviado", { p_senha: senha, p_codigo: c.codigo });
+      const r = await fetch("/api/convite/uazapi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ senha: comSenha }) });
+      const json = await r.json();
+      if (json?.ok) setUazapi({ configurado: json.configurado, servidor: json.servidor, token: json.token });
+    } catch {}
+  }
+
+  async function salvarUazapi(e: FormEvent) {
+    e.preventDefault();
+    setMsgUazapi({ texto: "Salvando…" });
+    if (previa) {
+      setUazapi({ configurado: true, servidor: formUazapi.servidor, token: "••••" + formUazapi.token.slice(-4) });
+      setFormUazapi({ aberto: false, servidor: "", token: "" });
+      setMsgUazapi({ texto: "Uazapi salvo (prévia)." });
+      return;
+    }
+    try {
+      const json = await api("/api/convite/uazapi", { servidor: formUazapi.servidor, token: formUazapi.token });
+      if (!json?.ok) {
+        const texto =
+          json?.erro === "servidor_invalido" ? "Link do servidor inválido. Use o endereço completo, começando com https://" :
+          json?.erro === "token_invalido" ? "Cole o token da instância." : "Não consegui salvar. Tente de novo.";
+        return setMsgUazapi({ texto, erro: true });
+      }
+      setUazapi({ configurado: json.configurado, servidor: json.servidor, token: json.token });
+      setFormUazapi({ aberto: false, servidor: "", token: "" });
+      setMsgUazapi({ texto: "Uazapi salvo. Os envios já saem por ele." });
+    } catch {}
+  }
+
+  async function enviar(c: Convidado) {
+    if (!c.whatsapp || enviando[c.codigo]) return;
+    // Já enviado: só manda de novo com confirmação explícita
+    const reenviar = Boolean(c.enviado_em);
+    if (reenviar && !window.confirm(`${c.nome} já recebeu o convite em ${quando(c.enviado_em!)}. Enviar de novo?`)) return;
+    setEnviando((st) => ({ ...st, [c.codigo]: true }));
+    setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Enviando…" } }));
+    try {
+      let enviadoEm: string;
+      if (previa) {
+        await new Promise((r) => setTimeout(r, 600));
+        enviadoEm = new Date().toISOString();
+      } else {
+        const json = await api("/api/convite/enviar", { codigo: c.codigo, mensagem: mensagemDe(c), reenviar });
+        if (!json?.ok) {
+          if (json?.erro === "ja_enviado" && json.enviado_em) {
+            setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: json.enviado_em } : x)) : lista));
+            return setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Já tinha sido enviado.", erro: true } }));
+          }
+          const texto =
+            json?.erro === "uazapi_nao_configurado" ? "Configure o Uazapi acima." :
+            json?.erro === "sem_whatsapp" ? "Salve o WhatsApp primeiro." :
+            json?.erro === "uazapi_falhou" ? `Não enviou: ${json.detalhe || "erro no Uazapi"}` : "Não enviou. Tente de novo.";
+          return setSituacao((st) => ({ ...st, [c.codigo]: { texto, erro: true } }));
+        }
+        enviadoEm = json.enviado_em;
+      }
+      setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: enviadoEm } : x)) : lista));
+      setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Enviado pelo Uazapi" } }));
     } catch (e) {
-      if (String((e as Error).message).includes("senha_incorreta")) sairPorSenha();
-      else setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Não marquei como enviado. Tente de novo.", erro: true } }));
+      if (String((e as Error).message) !== "senha_incorreta") setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Não enviou. Confira a internet e tente de novo.", erro: true } }));
+    } finally {
+      setEnviando((st) => ({ ...st, [c.codigo]: false }));
     }
   }
 
@@ -354,17 +466,101 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
           )}
 
           <section className={s.caixa}>
-            <h2 className={s.caixaTitulo}>Mensagem do WhatsApp</h2>
-            <textarea className={s.mensagem} value={mensagem} onChange={(e) => mudarMensagem(e.target.value)} aria-label="Mensagem do WhatsApp" />
-            <p className={s.dica}>
-              Use <b>{"{nome}"}</b> para o primeiro nome, <b>{"{nome_completo}"}</b> e <b>{"{link}"}</b> para o link pessoal de cada um. O texto fica
-              salvo neste navegador.{" "}
-              {mensagem !== MENSAGEM_PADRAO && (
-                <button type="button" className={s.botaoPequeno} style={{ height: 26 }} onClick={() => mudarMensagem(MENSAGEM_PADRAO)}>
-                  Voltar ao texto padrão
+            <h2 className={s.caixaTitulo}>Disparo pelo Uazapi</h2>
+            {uazapi?.configurado && !formUazapi.aberto ? (
+              <p className={s.dica} style={{ margin: 0 }}>
+                <span className={`${s.selo} ${s.seloConfirmado}`}>Configurado</span> Servidor <b>{uazapi.servidor}</b> · token {uazapi.token}{" "}
+                <button type="button" className={s.botaoPequeno} style={{ height: 26 }} onClick={() => setFormUazapi({ aberto: true, servidor: uazapi.servidor, token: "" })}>
+                  Alterar
                 </button>
-              )}
+              </p>
+            ) : (
+              <form className={s.novo} onSubmit={salvarUazapi}>
+                <input
+                  className={l.input}
+                  type="url"
+                  placeholder="Link do servidor (ex.: https://suaempresa.uazapi.com)"
+                  aria-label="Link do servidor do Uazapi"
+                  value={formUazapi.servidor}
+                  onChange={(e) => setFormUazapi((f) => ({ ...f, servidor: e.target.value }))}
+                />
+                <input
+                  className={l.input}
+                  type="password"
+                  autoComplete="off"
+                  placeholder={uazapi?.configurado ? "Token (em branco mantém o atual)" : "Token da instância"}
+                  aria-label="Token da instância do Uazapi"
+                  value={formUazapi.token}
+                  onChange={(e) => setFormUazapi((f) => ({ ...f, token: e.target.value }))}
+                />
+                <button type="submit" className={l.botaoPreto}>
+                  Salvar
+                </button>
+              </form>
+            )}
+            {!uazapi?.configurado && !msgUazapi && (
+              <p className={s.dica}>Enquanto o Uazapi não estiver configurado, o botão Enviar fica desligado. Use o token da instância (não o token de administrador).</p>
+            )}
+            {msgUazapi && (
+              <p className={s.dica} style={{ color: msgUazapi.erro ? "#c4472f" : undefined }}>
+                {msgUazapi.texto}
+              </p>
+            )}
+          </section>
+
+          <section className={s.caixa}>
+            <h2 className={s.caixaTitulo}>Mensagens do WhatsApp</h2>
+            <p className={s.dica} style={{ margin: "0 0 12px" }}>
+              Os três modelos se alternam na lista: o 1º corretor recebe o Modelo 1, o 2º o Modelo 2, o 3º o Modelo 3, e assim por diante. Textos
+              diferentes reduzem o risco de bloqueio do número. Dica: envie aos poucos, não todos de uma vez.
             </p>
+            <div className={s.filtros}>
+              {modelos.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`${s.filtro} ${modeloAberto === i ? s.filtroAtivo : ""}`}
+                  onClick={() => setModeloAberto(i)}
+                >
+                  Modelo {i + 1}
+                </button>
+              ))}
+            </div>
+            {(() => {
+              const exemplo =
+                convidados.find((c) => modeloDe(c) === modeloAberto) ||
+                ({ codigo: "EWVVBF", nome: "Max Torres", whatsapp: null, enviado_em: null, confirmado_em: null } as Convidado);
+              return (
+                <div className={s.modeloGrade}>
+                  <div>
+                    <textarea
+                      className={s.mensagem}
+                      value={modelos[modeloAberto]}
+                      onChange={(e) => mudarModelo(modeloAberto, e.target.value)}
+                      aria-label={`Texto do Modelo ${modeloAberto + 1}`}
+                    />
+                    <p className={s.dica}>
+                      Use <b>{"{nome}"}</b> (primeiro nome), <b>{"{nome_completo}"}</b> e <b>{"{link}"}</b> (link pessoal). <b>*texto*</b> sai em
+                      negrito. Os textos ficam salvos neste navegador.{" "}
+                      {modelos[modeloAberto] !== MODELOS_PADRAO[modeloAberto] && (
+                        <button
+                          type="button"
+                          className={s.botaoPequeno}
+                          style={{ height: 26 }}
+                          onClick={() => mudarModelo(modeloAberto, MODELOS_PADRAO[modeloAberto])}
+                        >
+                          Voltar ao texto padrão
+                        </button>
+                      )}
+                    </p>
+                  </div>
+                  <div className={s.previaZap} aria-label="Prévia da mensagem">
+                    <div className={s.previaRotulo}>Prévia para {exemplo.nome}</div>
+                    <div className={s.balao}>{formatoZap(preencher(modelos[modeloAberto], exemplo))}</div>
+                  </div>
+                </div>
+              );
+            })()}
           </section>
 
           <section className={s.caixa}>
@@ -479,6 +675,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                         </td>
                         <td data-rotulo="Situação">
                           <div className={s.status}>
+                            <span className={s.modeloSelo}>Modelo {modeloDe(c) + 1}</span>
                             {c.confirmado_em && <span className={`${s.selo} ${s.seloConfirmado}`}>Confirmou {quando(c.confirmado_em)}</span>}
                             {c.enviado_em ? (
                               <span className={`${s.selo} ${s.seloEnviado}`}>Enviado {quando(c.enviado_em)}</span>
@@ -489,15 +686,27 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                         </td>
                         <td data-rotulo="Ações">
                           <div className={s.acoes}>
-                            <button
-                              type="button"
-                              className={s.botaoZap}
-                              disabled={!c.whatsapp}
-                              title={c.whatsapp ? "Abre o WhatsApp com a mensagem pronta" : "Coloque o WhatsApp primeiro"}
-                              onClick={() => enviar(c)}
-                            >
-                              {c.enviado_em ? "Enviar de novo" : "Enviar no WhatsApp"}
-                            </button>
+                            {c.enviado_em ? (
+                              <button
+                                type="button"
+                                className={s.botaoPequeno}
+                                disabled={!!enviando[c.codigo] || !uazapi?.configurado}
+                                title="Já enviado. Clique para enviar de novo (pede confirmação)."
+                                onClick={() => enviar(c)}
+                              >
+                                {enviando[c.codigo] ? "Enviando…" : "Enviado ✓"}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className={s.botaoZap}
+                                disabled={!c.whatsapp || !uazapi?.configurado || !!enviando[c.codigo]}
+                                title={!c.whatsapp ? "Coloque o WhatsApp primeiro" : !uazapi?.configurado ? "Configure o Uazapi primeiro" : "Envia pelo Uazapi"}
+                                onClick={() => enviar(c)}
+                              >
+                                {enviando[c.codigo] ? "Enviando…" : "Enviar"}
+                              </button>
+                            )}
                             <button type="button" className={s.botaoPequeno} onClick={() => copiar(mensagemDe(c), `msg-${c.codigo}`)}>
                               {copiado === `msg-${c.codigo}` ? "Copiada ✓" : "Copiar mensagem"}
                             </button>

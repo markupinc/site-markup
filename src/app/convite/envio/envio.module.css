@@ -215,3 +215,51 @@
   gap: 4px;
   align-items: flex-start;
 }
+
+/* Modelos de mensagem: editor + prévia no estilo do WhatsApp */
+.modeloGrade {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 760px) {
+  .modeloGrade {
+    grid-template-columns: 1fr;
+  }
+}
+.modeloGrade .mensagem {
+  min-height: 300px;
+}
+.previaZap {
+  padding: 14px;
+  border-radius: 12px;
+  background: #efeae2;
+}
+.previaRotulo {
+  margin-bottom: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #6b6b6b;
+}
+.balao {
+  max-width: 92%;
+  margin-left: auto;
+  padding: 10px 12px;
+  border-radius: 10px 10px 2px 10px;
+  background: #d9fdd3;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.08);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: #111b21;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.modeloSelo {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #9aa5ae;
+}
