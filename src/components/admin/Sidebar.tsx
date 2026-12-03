@@ -17,6 +17,7 @@ import {
   TrendingUp,
   LayoutGrid,
   Table2,
+  Send,
 } from "lucide-react";
 
 const navItems = [
@@ -28,6 +29,7 @@ const navItems = [
   { label: "Empreendimentos", href: "/admin/empreendimentos", icon: Building2 },
   { label: "Blog", href: "/admin/blog", icon: FileText },
   { label: "Leads", href: "/admin/leads", icon: Users },
+  { label: "Disparos", href: "/admin/disparos", icon: Send },
   { label: "Corretores", href: "/admin/corretores", icon: UserCheck },
   { label: "Treinamentos", href: "/admin/treinamentos", icon: GraduationCap },
   { label: "Mídia", href: "/admin/midia", icon: Newspaper },

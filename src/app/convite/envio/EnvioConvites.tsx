@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { EVENTO } from "../evento";
 import { formatarZap, limparTexto, mascaraZap, normalizarZap, primeiroNome, soDigitos, supabaseConfigurado } from "../util";
 import { Logo } from "../visual";
+import Disparador from "@/components/disparos/Disparador";
+import { formatoZap, postar, quando, resultadoDe, textoDoResultado, type ResultadoEnvio } from "@/components/disparos/mensagem";
 import l from "../lista/lista.module.css";
 import s from "./envio.module.css";
 
@@ -39,15 +41,6 @@ O convite é pessoal, é individual e intransferível. Abra pelo link e confirme
 {link}`,
 ];
 
-/** Mostra *negrito* e _itálico_ como no WhatsApp, sem usar HTML. */
-function formatoZap(texto: string): ReactNode[] {
-  return texto.split(/(\*[^*\n]+\*|_[^_\n]+_)/g).map((p, i) => {
-    if (p.length > 2 && p.startsWith("*") && p.endsWith("*")) return <strong key={i}>{p.slice(1, -1)}</strong>;
-    if (p.length > 2 && p.startsWith("_") && p.endsWith("_")) return <em key={i}>{p.slice(1, -1)}</em>;
-    return p;
-  });
-}
-
 const MSG = {
   senha: "Senha incorreta.",
   config: "Preencha o Supabase na configuração.",
@@ -71,19 +64,6 @@ const FILTROS: { id: Filtro; rotulo: string; teste: (c: Convidado) => boolean }[
   { id: "confirmados", rotulo: "Confirmados", teste: (c) => !!c.confirmado_em },
 ];
 
-// dd/mm às hh:mm no horário de Maceió
-function quando(iso: string): string {
-  const partes = new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Maceio",
-    day: "2-digit",
-    month: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(new Date(iso));
-  const p = (t: string) => partes.find((x) => x.type === t)?.value ?? "";
-  return `${p("day")}/${p("month")} às ${p("hour")}:${p("minute")}`;
-}
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
@@ -115,9 +95,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   const [rascunho, setRascunho] = useState<Record<string, { nome: string; whatsapp: string }>>({});
   const [situacao, setSituacao] = useState<Record<string, { texto: string; erro?: boolean }>>({});
   const [copiado, setCopiado] = useState("");
-  const [uazapi, setUazapi] = useState<{ configurado: boolean; servidor: string; token: string } | null>(null);
-  const [formUazapi, setFormUazapi] = useState({ aberto: false, servidor: "", token: "" });
-  const [msgUazapi, setMsgUazapi] = useState<{ texto: string; erro?: boolean } | null>(null);
+  const [uazapiOk, setUazapiOk] = useState(false);
   const [enviando, setEnviando] = useState<Record<string, boolean>>({});
   const [novo, setNovo] = useState({ nome: "", whatsapp: "" });
   const [msgNovo, setMsgNovo] = useState<{ texto: string; erro?: boolean } | null>(null);
@@ -142,7 +120,6 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
         const lista = dadosDePrevia();
         setConvidados(lista);
         preencherRascunhos(lista);
-        setUazapi({ configurado: true, servidor: "https://exemplo.uazapi.com", token: "••••abcd" });
         return;
       }
       if (!supabaseConfigurado) {
@@ -155,7 +132,6 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
       } catch {}
       setConvidados(lista);
       preencherRascunhos(lista);
-      consultarUazapi(comSenha);
     } catch (e) {
       if (String((e as Error).message).includes("senha_incorreta")) sairPorSenha();
       else setErro(MSG.falha);
@@ -212,44 +188,45 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   }
 
   async function api(caminho: string, corpo: Record<string, unknown>) {
-    const r = await fetch(caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ senha, ...corpo }) });
-    const json = await r.json().catch(() => ({}));
-    if (json?.erro === "senha_incorreta") {
-      sairPorSenha();
-      throw new Error("senha_incorreta");
-    }
+    const json = await postar(caminho, { senha, ...corpo });
+    if (json?.erro === "senha_incorreta") sairPorSenha();
     return json;
   }
 
-  async function consultarUazapi(comSenha = senha) {
-    try {
-      const r = await fetch("/api/convite/uazapi", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ senha: comSenha }) });
-      const json = await r.json();
-      if (json?.ok) setUazapi({ configurado: json.configurado, servidor: json.servidor, token: json.token });
-    } catch {}
+  // Canal (Uazapi + travas). Na prévia, simulado.
+  async function chamarCanal(corpo: Record<string, unknown>) {
+    if (previa) {
+      return {
+        ok: true,
+        configurado: true,
+        servidor: "https://exemplo.uazapi.com",
+        token: "••••abcd",
+        regras: { intervalo_min: 20, intervalo_max: 40, lote: 10, pausa_min: 20, pausa_max: 30, limite_dia: 100, hora_inicio: 8, hora_fim: 20, ...((corpo.regras as object) || {}) },
+        situacao: { ok: true, motivo: "livre", agora: new Date().toISOString(), no_dia: 0, limite_dia: 100, no_lote: 0, lote: 10 },
+      };
+    }
+    return api("/api/convite/uazapi", corpo);
   }
 
-  async function salvarUazapi(e: FormEvent) {
-    e.preventDefault();
-    setMsgUazapi({ texto: "Salvando…" });
+  /** Envia um convite (fila automática ou botão da linha). */
+  async function enviarUm(c: Convidado, reenviar: boolean): Promise<ResultadoEnvio> {
+    let r: ResultadoEnvio;
     if (previa) {
-      setUazapi({ configurado: true, servidor: formUazapi.servidor, token: "••••" + formUazapi.token.slice(-4) });
-      setFormUazapi({ aberto: false, servidor: "", token: "" });
-      setMsgUazapi({ texto: "Uazapi salvo (prévia)." });
-      return;
-    }
-    try {
-      const json = await api("/api/convite/uazapi", { servidor: formUazapi.servidor, token: formUazapi.token });
-      if (!json?.ok) {
-        const texto =
-          json?.erro === "servidor_invalido" ? "Link do servidor inválido. Use o endereço completo, começando com https://" :
-          json?.erro === "token_invalido" ? "Cole o token da instância." : "Não consegui salvar. Tente de novo.";
-        return setMsgUazapi({ texto, erro: true });
+      await new Promise((ok) => setTimeout(ok, 600));
+      const agora = new Date();
+      r = { tipo: "enviado", enviadoEm: agora.toISOString(), fila: { agora: agora.toISOString(), proximo_em: new Date(agora.getTime() + 5000).toISOString(), pausa: false } };
+    } else {
+      try {
+        r = resultadoDe(await api("/api/convite/enviar", { codigo: c.codigo, mensagem: mensagemDe(c), reenviar }));
+      } catch {
+        r = { tipo: "rede" };
       }
-      setUazapi({ configurado: json.configurado, servidor: json.servidor, token: json.token });
-      setFormUazapi({ aberto: false, servidor: "", token: "" });
-      setMsgUazapi({ texto: "Uazapi salvo. Os envios já saem por ele." });
-    } catch {}
+    }
+    const marcar = (em: string) => setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: em } : x)) : lista));
+    if (r.tipo === "enviado") marcar(r.enviadoEm);
+    if (r.tipo === "ja_enviado" && r.enviadoEm) marcar(r.enviadoEm);
+    setSituacao((st) => ({ ...st, [c.codigo]: textoDoResultado(r) }));
+    return r;
   }
 
   async function enviar(c: Convidado) {
@@ -260,29 +237,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     setEnviando((st) => ({ ...st, [c.codigo]: true }));
     setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Enviando…" } }));
     try {
-      let enviadoEm: string;
-      if (previa) {
-        await new Promise((r) => setTimeout(r, 600));
-        enviadoEm = new Date().toISOString();
-      } else {
-        const json = await api("/api/convite/enviar", { codigo: c.codigo, mensagem: mensagemDe(c), reenviar });
-        if (!json?.ok) {
-          if (json?.erro === "ja_enviado" && json.enviado_em) {
-            setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: json.enviado_em } : x)) : lista));
-            return setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Já tinha sido enviado.", erro: true } }));
-          }
-          const texto =
-            json?.erro === "uazapi_nao_configurado" ? "Configure o Uazapi acima." :
-            json?.erro === "sem_whatsapp" ? "Salve o WhatsApp primeiro." :
-            json?.erro === "uazapi_falhou" ? `Não enviou: ${json.detalhe || "erro no Uazapi"}` : "Não enviou. Tente de novo.";
-          return setSituacao((st) => ({ ...st, [c.codigo]: { texto, erro: true } }));
-        }
-        enviadoEm = json.enviado_em;
-      }
-      setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: enviadoEm } : x)) : lista));
-      setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Enviado pelo Uazapi" } }));
-    } catch (e) {
-      if (String((e as Error).message) !== "senha_incorreta") setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Não enviou. Confira a internet e tente de novo.", erro: true } }));
+      await enviarUm(c, reenviar);
     } finally {
       setEnviando((st) => ({ ...st, [c.codigo]: false }));
     }
@@ -361,6 +316,12 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
 
   const contagem = useMemo(
     () => Object.fromEntries(FILTROS.map((f) => [f.id, (convidados || []).filter(f.teste).length])) as Record<Filtro, number>,
+    [convidados]
+  );
+
+  // Fila automática: quem tem WhatsApp e ainda não recebeu, na ordem da lista
+  const pendentes = useMemo(
+    () => (convidados || []).filter((c) => c.whatsapp && !c.enviado_em).map((c) => ({ id: c.codigo, nome: c.nome })),
     [convidados]
   );
 
@@ -458,54 +419,25 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
             </p>
           )}
 
-          <section className={s.caixa}>
-            <h2 className={s.caixaTitulo}>Disparo pelo Uazapi</h2>
-            {uazapi?.configurado && !formUazapi.aberto ? (
-              <p className={s.dica} style={{ margin: 0 }}>
-                <span className={`${s.selo} ${s.seloConfirmado}`}>Configurado</span> Servidor <b>{uazapi.servidor}</b> · token {uazapi.token}{" "}
-                <button type="button" className={s.botaoPequeno} style={{ height: 26 }} onClick={() => setFormUazapi({ aberto: true, servidor: uazapi.servidor, token: "" })}>
-                  Alterar
-                </button>
-              </p>
-            ) : (
-              <form className={s.novo} onSubmit={salvarUazapi}>
-                <input
-                  className={l.input}
-                  type="url"
-                  placeholder="Link do servidor (ex.: https://suaempresa.uazapi.com)"
-                  aria-label="Link do servidor do Uazapi"
-                  value={formUazapi.servidor}
-                  onChange={(e) => setFormUazapi((f) => ({ ...f, servidor: e.target.value }))}
-                />
-                <input
-                  className={l.input}
-                  type="password"
-                  autoComplete="off"
-                  placeholder={uazapi?.configurado ? "Token (em branco mantém o atual)" : "Token da instância"}
-                  aria-label="Token da instância do Uazapi"
-                  value={formUazapi.token}
-                  onChange={(e) => setFormUazapi((f) => ({ ...f, token: e.target.value }))}
-                />
-                <button type="submit" className={l.botaoPreto}>
-                  Salvar
-                </button>
-              </form>
-            )}
-            {!uazapi?.configurado && !msgUazapi && (
-              <p className={s.dica}>Enquanto o Uazapi não estiver configurado, o botão Enviar fica desligado. Use o token da instância (não o token de administrador).</p>
-            )}
-            {msgUazapi && (
-              <p className={s.dica} style={{ color: msgUazapi.erro ? "#c4472f" : undefined }}>
-                {msgUazapi.texto}
-              </p>
-            )}
-          </section>
+          <Disparador
+            tema="claro"
+            chave={EVENTO.evento_id}
+            chamarCanal={chamarCanal}
+            pendentes={pendentes}
+            total={contagem.todos - contagem.sem}
+            enviados={contagem.enviados}
+            enviar={(codigo) => {
+              const c = convidados.find((x) => x.codigo === codigo);
+              return c ? enviarUm(c, false) : Promise.resolve({ tipo: "ja_enviado" } as ResultadoEnvio);
+            }}
+            onCanal={setUazapiOk}
+          />
 
           <section className={s.caixa}>
             <h2 className={s.caixaTitulo}>Mensagens do WhatsApp</h2>
             <p className={s.dica} style={{ margin: "0 0 12px" }}>
               Os três modelos se alternam na lista: o 1º corretor recebe o Modelo 1, o 2º o Modelo 2, o 3º o Modelo 3, e assim por diante. Textos
-              diferentes reduzem o risco de bloqueio do número. Dica: envie aos poucos, não todos de uma vez.
+              diferentes reduzem o risco de bloqueio do número.
             </p>
             <div className={s.filtros}>
               {modelos.map((_, i) => (
@@ -683,7 +615,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                               <button
                                 type="button"
                                 className={s.botaoPequeno}
-                                disabled={!!enviando[c.codigo] || !uazapi?.configurado}
+                                disabled={!!enviando[c.codigo] || !uazapiOk}
                                 title="Já enviado. Clique para enviar de novo (pede confirmação)."
                                 onClick={() => enviar(c)}
                               >
@@ -693,8 +625,8 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                               <button
                                 type="button"
                                 className={s.botaoZap}
-                                disabled={!c.whatsapp || !uazapi?.configurado || !!enviando[c.codigo]}
-                                title={!c.whatsapp ? "Coloque o WhatsApp primeiro" : !uazapi?.configurado ? "Configure o Uazapi primeiro" : "Envia pelo Uazapi"}
+                                disabled={!c.whatsapp || !uazapiOk || !!enviando[c.codigo]}
+                                title={!c.whatsapp ? "Coloque o WhatsApp primeiro" : !uazapiOk ? "Configure o Uazapi primeiro" : "Envia pelo Uazapi"}
                                 onClick={() => enviar(c)}
                               >
                                 {enviando[c.codigo] ? "Enviando…" : "Enviar"}

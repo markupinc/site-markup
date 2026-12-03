@@ -1,0 +1,228 @@
+/* Disparador (Uazapi + travas + fila). Tema claro (convite) e escuro (admin). */
+
+.claro {
+  --fundo: #ffffff;
+  --texto: #1a1a1a;
+  --suave: #6b6b6b;
+  --borda: #cfdde6;
+  --campo: #ffffff;
+  --botao: #1a1a1a;
+  --botao-texto: #ffffff;
+  --sombra: 0 10px 30px -24px rgba(0, 45, 75, 0.5);
+  --trilho: #eef3f6;
+}
+.escuro {
+  --fundo: rgba(255, 255, 255, 0.03);
+  --texto: #ffffff;
+  --suave: rgba(255, 255, 255, 0.55);
+  --borda: rgba(255, 255, 255, 0.12);
+  --campo: rgba(255, 255, 255, 0.05);
+  --botao: #b8945f;
+  --botao-texto: #111111;
+  --sombra: none;
+  --trilho: rgba(255, 255, 255, 0.08);
+}
+
+.raiz {
+  color: var(--texto);
+}
+
+.caixa {
+  margin-bottom: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--fundo);
+  border: 1px solid transparent;
+  box-shadow: var(--sombra);
+}
+.escuro .caixa {
+  border-color: var(--borda);
+}
+.titulo {
+  margin: 0 0 8px;
+  font-weight: 600;
+  font-size: 14px;
+}
+.cabeca {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.dica {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--suave);
+  line-height: 1.5;
+}
+.textoErro {
+  color: #d9573c !important;
+}
+
+.linhaForm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.input {
+  flex: 1 1 220px;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--borda);
+  background: var(--campo);
+  color: var(--texto);
+  font-size: 14px;
+}
+.num {
+  width: 64px;
+  height: 32px;
+  margin: 0 4px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--borda);
+  background: var(--campo);
+  color: var(--texto);
+  font-size: 14px;
+  text-align: center;
+}
+
+.botao {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--botao);
+  color: var(--botao-texto);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+}
+.botao:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.botaoVerde {
+  background: #1f9d55;
+  color: #ffffff;
+}
+.botaoPequeno {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--borda);
+  background: transparent;
+  color: var(--texto);
+  font-size: 12px;
+  cursor: pointer;
+}
+.botaoPequeno:disabled {
+  opacity: 0.4;
+}
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.selo {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.seloOk {
+  background: rgba(31, 157, 85, 0.14);
+  color: #1f9d55;
+}
+
+.regrasResumo {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--suave);
+}
+.regras {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px dashed var(--borda);
+  font-size: 14px;
+}
+.regras p {
+  margin: 0 0 8px;
+  line-height: 2.2;
+}
+
+.status {
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tom_ok {
+  background: rgba(31, 157, 85, 0.12);
+  color: #1f9d55;
+}
+.tom_espera {
+  background: rgba(184, 148, 95, 0.16);
+  color: #9a7441;
+}
+.escuro .tom_espera {
+  color: #d9b77f;
+}
+.tom_erro {
+  background: rgba(217, 87, 60, 0.12);
+  color: #d9573c;
+}
+.tom_neutro {
+  background: var(--trilho);
+  color: var(--texto);
+}
+
+.progresso {
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: var(--trilho);
+  overflow: hidden;
+}
+.barra {
+  height: 100%;
+  border-radius: 999px;
+  background: #1f9d55;
+  transition: width 0.4s ease;
+}
+.numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--suave);
+}
+.numeros b {
+  color: var(--texto);
+}
+
+.log {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--trilho);
+  list-style: none;
+  font-size: 12px;
+  max-height: 180px;
+  overflow: auto;
+}
+.log li {
+  padding: 2px 0;
+}
+.log li span {
+  color: var(--suave);
+  font-variant-numeric: tabular-nums;
+}
