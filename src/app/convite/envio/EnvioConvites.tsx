@@ -53,15 +53,18 @@ interface Convidado {
   whatsapp: string | null; // só dígitos, sem 55
   enviado_em: string | null;
   confirmado_em: string | null;
+  pulado?: boolean; // fica fora do disparo automático (continua "não enviado")
+  pulado_motivo?: string | null;
 }
-type Filtro = "todos" | "sem" | "enviar" | "enviados" | "confirmados";
+type Filtro = "todos" | "sem" | "enviar" | "enviados" | "confirmados" | "pulados";
 
 const FILTROS: { id: Filtro; rotulo: string; teste: (c: Convidado) => boolean }[] = [
   { id: "todos", rotulo: "Todos", teste: () => true },
   { id: "sem", rotulo: "Sem WhatsApp", teste: (c) => !c.whatsapp },
-  { id: "enviar", rotulo: "A enviar", teste: (c) => !!c.whatsapp && !c.enviado_em },
+  { id: "enviar", rotulo: "A enviar", teste: (c) => !!c.whatsapp && !c.enviado_em && !c.pulado },
   { id: "enviados", rotulo: "Enviados", teste: (c) => !!c.enviado_em },
   { id: "confirmados", rotulo: "Confirmados", teste: (c) => !!c.confirmado_em },
+  { id: "pulados", rotulo: "Pulados", teste: (c) => !!c.pulado && !c.enviado_em },
 ];
 
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -225,8 +228,25 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     const marcar = (em: string) => setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: em } : x)) : lista));
     if (r.tipo === "enviado") marcar(r.enviadoEm);
     if (r.tipo === "ja_enviado" && r.enviadoEm) marcar(r.enviadoEm);
+    if (r.tipo === "falhou" && r.invalido) {
+      const motivo = r.detalhe;
+      setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, pulado: true, pulado_motivo: motivo } : x)) : lista));
+    }
     setSituacao((st) => ({ ...st, [c.codigo]: textoDoResultado(r) }));
     return r;
+  }
+
+  /** Pular (fica fora do disparo automático, continua "não enviado") ou voltar à fila. */
+  async function pular(c: Convidado, pulado: boolean) {
+    const json = previa ? { ok: true } : await api("/api/convite/pular", { codigo: c.codigo, pulado }).catch(() => null);
+    if (!json?.ok) {
+      setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Não consegui salvar. Tente de novo.", erro: true } }));
+      return;
+    }
+    setConvidados((lista) =>
+      lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, pulado, pulado_motivo: pulado ? "Pulado manualmente" : null } : x)) : lista
+    );
+    setSituacao((st) => ({ ...st, [c.codigo]: { texto: pulado ? "Pulado: fica fora do disparo" : "De volta à fila" } }));
   }
 
   async function enviar(c: Convidado) {
@@ -263,6 +283,8 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
       setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, nome, whatsapp: zap || null } : x)) : lista));
       setRascunho((rs) => ({ ...rs, [c.codigo]: { nome, whatsapp: formatarZap(zap) } }));
       setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Salvo" } }));
+      // Número trocado de quem estava pulado: volta para a fila
+      if (c.pulado && !c.enviado_em && zap && zap !== (c.whatsapp || "")) await pular({ ...c, whatsapp: zap }, false);
     } catch (e) {
       const m = String((e as Error).message);
       if (m.includes("senha_incorreta")) return sairPorSenha();
@@ -319,11 +341,12 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     [convidados]
   );
 
-  // Fila automática: quem tem WhatsApp e ainda não recebeu, na ordem da lista
+  // Fila automática: quem tem WhatsApp, não foi pulado e ainda não recebeu, na ordem da lista
   const pendentes = useMemo(
-    () => (convidados || []).filter((c) => c.whatsapp && !c.enviado_em).map((c) => ({ id: c.codigo, nome: c.nome })),
+    () => (convidados || []).filter((c) => c.whatsapp && !c.enviado_em && !c.pulado).map((c) => ({ id: c.codigo, nome: c.nome })),
     [convidados]
   );
+  const totalFila = useMemo(() => (convidados || []).filter((c) => c.whatsapp && (c.enviado_em || !c.pulado)).length, [convidados]);
 
   const visiveis = useMemo(() => {
     if (!convidados) return [];
@@ -424,7 +447,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
             chave={EVENTO.evento_id}
             chamarCanal={chamarCanal}
             pendentes={pendentes}
-            total={contagem.todos - contagem.sem}
+            total={totalFila}
             enviados={contagem.enviados}
             enviar={(codigo) => {
               const c = convidados.find((x) => x.codigo === codigo);
@@ -607,6 +630,11 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                             ) : (
                               <span className={`${s.selo} ${s.seloPendente}`}>Não enviado</span>
                             )}
+                            {c.pulado && !c.enviado_em && (
+                              <span className={`${s.selo} ${s.seloPulado}`} title={c.pulado_motivo || undefined}>
+                                Pulado{c.pulado_motivo && c.pulado_motivo !== "Pulado manualmente" ? `: ${c.pulado_motivo}` : ""}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td data-rotulo="Ações">
@@ -621,16 +649,35 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                               >
                                 {enviando[c.codigo] ? "Enviando…" : "Enviado ✓"}
                               </button>
-                            ) : (
+                            ) : c.pulado ? (
                               <button
                                 type="button"
-                                className={s.botaoZap}
-                                disabled={!c.whatsapp || !uazapiOk || !!enviando[c.codigo]}
-                                title={!c.whatsapp ? "Coloque o WhatsApp primeiro" : !uazapiOk ? "Configure o Uazapi primeiro" : "Envia pelo Uazapi"}
-                                onClick={() => enviar(c)}
+                                className={s.botaoPequeno}
+                                title="Volta para o disparo automático"
+                                onClick={() => pular(c, false)}
                               >
-                                {enviando[c.codigo] ? "Enviando…" : "Enviar"}
+                                Voltar à fila
                               </button>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className={s.botaoZap}
+                                  disabled={!c.whatsapp || !uazapiOk || !!enviando[c.codigo]}
+                                  title={!c.whatsapp ? "Coloque o WhatsApp primeiro" : !uazapiOk ? "Configure o Uazapi primeiro" : "Envia pelo Uazapi"}
+                                  onClick={() => enviar(c)}
+                                >
+                                  {enviando[c.codigo] ? "Enviando…" : "Enviar"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={s.botaoPequeno}
+                                  title="Tira do disparo automático. Continua na lista como não enviado."
+                                  onClick={() => pular(c, true)}
+                                >
+                                  Pular
+                                </button>
+                              </>
                             )}
                             <button type="button" className={s.botaoPequeno} onClick={() => copiar(mensagemDe(c), `msg-${c.codigo}`)}>
                               {copiado === `msg-${c.codigo}` ? "Copiada ✓" : "Copiar mensagem"}

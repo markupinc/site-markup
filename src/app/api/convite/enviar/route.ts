@@ -14,6 +14,16 @@ export const dynamic = "force-dynamic";
  * quem já foi enviado é recusado. Se o Uazapi falhar, a marca volta ao que era.
  */
 export async function POST(request: NextRequest) {
+  try {
+    return await enviar(request);
+  } catch (e) {
+    console.error("convite/enviar:", e);
+    const detalhe = e instanceof Error ? e.message.slice(0, 200) : "erro inesperado";
+    return NextResponse.json({ ok: false, erro: "erro_interno", detalhe }, { status: 500 });
+  }
+}
+
+async function enviar(request: NextRequest) {
   const corpo = await request.json().catch(() => null);
   if (!(await senhaConfere(corpo?.senha))) {
     await new Promise((r) => setTimeout(r, 1000));
@@ -53,6 +63,13 @@ export async function POST(request: NextRequest) {
         .eq("codigo", codigo)
         .eq("evento", EVENTO.evento_id)
         .eq("enviado_em", agora);
+    },
+    async aoNumeroInvalido(detalhe) {
+      await db
+        .from("almoco_convidados")
+        .update({ pulado: true, pulado_motivo: detalhe.slice(0, 200) })
+        .eq("codigo", codigo)
+        .eq("evento", EVENTO.evento_id);
     },
   });
   return NextResponse.json(resposta, { status });

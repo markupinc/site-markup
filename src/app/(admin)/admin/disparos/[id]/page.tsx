@@ -26,13 +26,15 @@ interface Contato {
   link: string | null;
   enviado_em: string | null;
   erro: string | null;
+  pulado?: boolean; // fora do disparo automático (continua "não enviado")
 }
-type Filtro = "todos" | "enviar" | "enviados" | "erro";
+type Filtro = "todos" | "enviar" | "enviados" | "erro" | "pulados";
 const FILTROS: { id: Filtro; rotulo: string; teste: (c: Contato) => boolean }[] = [
   { id: "todos", rotulo: "Todos", teste: () => true },
-  { id: "enviar", rotulo: "A enviar", teste: (c) => !c.enviado_em },
+  { id: "enviar", rotulo: "A enviar", teste: (c) => !c.enviado_em && !c.pulado },
   { id: "enviados", rotulo: "Enviados", teste: (c) => !!c.enviado_em },
   { id: "erro", rotulo: "Com erro", teste: (c) => !c.enviado_em && !!c.erro },
+  { id: "pulados", rotulo: "Pulados", teste: (c) => !c.enviado_em && !!c.pulado },
 ];
 const MAX_MODELOS = 5;
 const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -60,7 +62,7 @@ export default function CampanhaPage() {
   async function carregar() {
     const [{ data: c }, { data: ct }] = await Promise.all([
       db().from("disparo_campanhas").select("id, nome, modelos, link, arquivada").eq("id", id).maybeSingle(),
-      db().from("disparo_contatos").select("id, ordem, nome, whatsapp, link, enviado_em, erro").eq("campanha_id", id).order("ordem").range(0, 9999),
+      db().from("disparo_contatos").select("*").eq("campanha_id", id).order("ordem").range(0, 9999),
     ]);
     if (!c) return setNaoAchou(true);
     const camp = { ...c, modelos: Array.isArray(c.modelos) && c.modelos.length ? c.modelos : [""] } as Campanha;
@@ -197,9 +199,17 @@ export default function CampanhaPage() {
       const em = r.enviadoEm!;
       setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, enviado_em: em, erro: null } : x)));
     }
-    if (r.tipo === "falhou") setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, erro: r.detalhe } : x)));
+    if (r.tipo === "falhou") setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, erro: r.detalhe, pulado: x.pulado || r.invalido } : x)));
     setSituacao((st) => ({ ...st, [c.id]: textoDoResultado(r) }));
     return r;
+  }
+
+  /** Pular (fica fora do disparo automático, continua "não enviado") ou voltar à fila. */
+  async function pular(c: Contato, pulado: boolean) {
+    const { error } = await db().from("disparo_contatos").update({ pulado }).eq("id", c.id);
+    if (error) return setSituacao((st) => ({ ...st, [c.id]: { texto: "Não consegui salvar. Tente de novo.", erro: true } }));
+    setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, pulado } : x)));
+    setSituacao((st) => ({ ...st, [c.id]: { texto: pulado ? "Pulado: fica fora do disparo" : "De volta à fila" } }));
   }
 
   async function enviarManual(c: Contato) {
@@ -216,8 +226,9 @@ export default function CampanhaPage() {
     }
   }
 
-  const pendentes = useMemo(() => contatos.filter((c) => !c.enviado_em).map((c) => ({ id: c.id, nome: c.nome })), [contatos]);
-  const enviados = contatos.length - pendentes.length;
+  const pendentes = useMemo(() => contatos.filter((c) => !c.enviado_em && !c.pulado).map((c) => ({ id: c.id, nome: c.nome })), [contatos]);
+  const enviados = contatos.filter((c) => c.enviado_em).length;
+  const totalFila = contatos.filter((c) => c.enviado_em || !c.pulado).length;
   const contagem = useMemo(() => Object.fromEntries(FILTROS.map((f) => [f.id, contatos.filter(f.teste).length])) as Record<Filtro, number>, [contatos]);
   const visiveis = useMemo(() => {
     const teste = FILTROS.find((f) => f.id === filtro)!.teste;
@@ -267,7 +278,7 @@ export default function CampanhaPage() {
         chave={`campanha_${id}`}
         chamarCanal={(corpo) => postar("/api/disparos/canal", corpo)}
         pendentes={pendentes}
-        total={contatos.length}
+        total={totalFila}
         enviados={enviados}
         enviar={(cid) => {
           const c = contatos.find((x) => x.id === cid);
@@ -417,6 +428,7 @@ export default function CampanhaPage() {
                         ) : (
                           <span className={`${s.selo} ${s.seloPendente}`}>Não enviado</span>
                         )}
+                        {c.pulado && !c.enviado_em && <span className={`${s.selo} ${s.seloModelo}`}>Pulado</span>}
                       </div>
                       {(st || (c.erro && !c.enviado_em)) && (
                         <div className={`${s.dica} ${st?.erro || (!st && c.erro) ? s.erro : ""}`} style={{ marginTop: 4 }}>
@@ -435,6 +447,16 @@ export default function CampanhaPage() {
                         >
                           {enviando[c.id] ? "Enviando…" : c.enviado_em ? "Enviado ✓" : "Enviar"}
                         </button>
+                        {!c.enviado_em && (
+                          <button
+                            type="button"
+                            className={s.botaoPequeno}
+                            title={c.pulado ? "Volta para o disparo automático" : "Tira do disparo automático. Continua na lista como não enviado."}
+                            onClick={() => pular(c, !c.pulado)}
+                          >
+                            {c.pulado ? "Voltar à fila" : "Pular"}
+                          </button>
+                        )}
                         <button type="button" className={`${s.botaoPequeno} ${s.botaoPerigo}`} onClick={() => remover(c)}>
                           Remover
                         </button>

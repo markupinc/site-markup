@@ -10,6 +10,16 @@ export const dynamic = "force-dynamic";
  * 429 { erro: "aguarde", motivo, libera_em } quando ainda não é a vez.
  */
 export async function POST(request: NextRequest) {
+  try {
+    return await enviar(request);
+  } catch (e) {
+    console.error("disparos/enviar:", e);
+    const detalhe = e instanceof Error ? e.message.slice(0, 200) : "erro inesperado";
+    return NextResponse.json({ ok: false, erro: "erro_interno", detalhe }, { status: 500 });
+  }
+}
+
+async function enviar(request: NextRequest) {
   if (!(await adminLogado())) return NextResponse.json({ ok: false, erro: "nao_autorizado" }, { status: 401 });
   const corpo = await request.json().catch(() => null);
   const id = typeof corpo?.contato_id === "string" ? corpo.contato_id : "";
@@ -39,6 +49,9 @@ export async function POST(request: NextRequest) {
     },
     async registrarErro(detalhe) {
       if (detalhe) await db.from("disparo_contatos").update({ erro: detalhe }).eq("id", id);
+    },
+    async aoNumeroInvalido() {
+      await db.from("disparo_contatos").update({ pulado: true }).eq("id", id);
     },
   });
   return NextResponse.json(resposta, { status });

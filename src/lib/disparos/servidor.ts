@@ -119,6 +119,9 @@ export async function salvarCanal(corpo: Record<string, unknown>): Promise<strin
 
 // Respostas do Uazapi que indicam restrição do número: a fila para na hora.
 const SINAL_DE_BLOQUEIO = /restri|bloque|banid|\bban|rate.?limit|too many|spam|limite/i;
+// Número que não existe / não tem WhatsApp: problema do contato, não do número que envia.
+export const NUMERO_INVALIDO =
+  /n[aã]o (existe|tem whatsapp|possui whatsapp|est[aá] no whatsapp|[eé] (um )?whatsapp)|not (on|in|registered|a valid)|does ?n.?t exist|not exist|no whatsapp|invalid (number|phone|jid|recipient)|n[uú]mero inv[aá]lido|telefone inv[aá]lido/i;
 
 async function enviarUazapi(servidor: string, token: string, numero: string, texto: string) {
   try {
@@ -127,15 +130,16 @@ async function enviarUazapi(servidor: string, token: string, numero: string, tex
       headers: { "Content-Type": "application/json", token },
       // delay: mostra "digitando…" antes de enviar; linkPreview: cartão do link
       body: JSON.stringify({ number: `55${numero}`, text: texto, delay: 1500, linkPreview: true }),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(25_000),
     });
     const json = await resposta.json().catch(() => ({}));
     if (resposta.ok) return { ok: true as const };
     const detalhe = String(json?.message_ptbr || json?.message || json?.error || `HTTP ${resposta.status}`).slice(0, 300);
-    return { ok: false as const, detalhe, bloqueio: resposta.status === 429 || SINAL_DE_BLOQUEIO.test(detalhe) };
+    const invalido = NUMERO_INVALIDO.test(detalhe);
+    return { ok: false as const, detalhe, invalido, bloqueio: !invalido && (resposta.status === 429 || SINAL_DE_BLOQUEIO.test(detalhe)) };
   } catch (e) {
     const detalhe = e instanceof Error && e.name === "TimeoutError" ? "O Uazapi demorou para responder." : "Não consegui falar com o Uazapi.";
-    return { ok: false as const, detalhe, bloqueio: false };
+    return { ok: false as const, detalhe, invalido: false, bloqueio: false };
   }
 }
 
@@ -155,6 +159,8 @@ export async function enviarComTrava(o: {
   desfazer: (agora: string) => Promise<void>;
   /** Guarda o motivo da falha (opcional). */
   registrarErro?: (detalhe: string | null) => Promise<void>;
+  /** Número não existe / não tem WhatsApp: marca como pulado (sai da fila automática). */
+  aoNumeroInvalido?: (detalhe: string) => Promise<void>;
 }): Promise<{ status: number; corpo: Record<string, unknown> }> {
   if (!o.numero) return { status: 400, corpo: { ok: false, erro: "sem_whatsapp" } };
   if (o.enviadoEm && !o.reenviar) return { status: 409, corpo: { ok: false, erro: "ja_enviado", enviado_em: o.enviadoEm } };
@@ -173,7 +179,8 @@ export async function enviarComTrava(o: {
   if (!r.ok) {
     await o.desfazer(agora);
     await o.registrarErro?.(r.detalhe);
-    return { status: 502, corpo: { ok: false, erro: "uazapi_falhou", detalhe: r.detalhe, bloqueio: r.bloqueio, fila: vez } };
+    if (r.invalido) await o.aoNumeroInvalido?.(r.detalhe);
+    return { status: 502, corpo: { ok: false, erro: "uazapi_falhou", detalhe: r.detalhe, bloqueio: r.bloqueio, invalido: r.invalido, fila: vez } };
   }
   await o.registrarErro?.(null);
   return { status: 200, corpo: { ok: true, enviado_em: agora, fila: vez } };

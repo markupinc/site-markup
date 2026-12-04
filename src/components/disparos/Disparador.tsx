@@ -222,6 +222,11 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
         }
         case "falhou":
           pulados.add(item.id);
+          if (r.invalido) {
+            // número inexistente: problema do contato, não do disparo. Pula e segue.
+            anotar(`Pulado ${item.nome}: ${r.detalhe}`, true);
+            break;
+          }
           falhasSeguidas++;
           anotar(`Não enviou para ${item.nome}: ${r.detalhe}`, true);
           if (r.bloqueio) {
@@ -304,6 +309,11 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
   } else if (fase.tipo === "sem_internet") status = { texto: `Sem conexão. Tentando de novo em ${contagem(fase.ate - agora)}…`, tom: "erro" };
   else if (fase.tipo === "erro") status = { texto: fase.texto, tom: "erro" };
   else if (faltam === 0 && total > 0) status = { texto: "Tudo enviado ✓", tom: "ok" };
+  else if (fase.tipo === "concluida")
+    status = {
+      texto: `Fila terminou. ${faltam} não ${faltam === 1 ? "foi enviado" : "foram enviados"}: veja o motivo na lista. Corrija ou clique em Pular, e use Continuar para tentar de novo.`,
+      tom: "neutro",
+    };
   else if (esperaParada && esperaParada.ate > agora)
     status = { texto: `Parado. Próximo envio liberado às ${hora(esperaParada.ate)} (${TEXTO_MOTIVO[esperaParada.motivo] || "trava"}).`, tom: "neutro" };
   else status = { texto: faltam > 0 ? `Parado. ${faltam} na fila.` : "Ninguém na fila (coloque os WhatsApps).", tom: "neutro" };
@@ -432,7 +442,7 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
           )}
         </div>
         <p className={s.dica}>
-          Envia um por vez, na ordem da lista, só para quem ainda não recebeu. Tudo o que sai fica marcado no banco: se a internet cair ou
+          Envia um por vez, na ordem da lista, só para quem ainda não recebeu (os pulados ficam de fora). Tudo o que sai fica marcado no banco: se a internet cair ou
           você fechar a página, é só voltar e clicar em Continuar. Deixe esta aba aberta enquanto envia.
         </p>
 

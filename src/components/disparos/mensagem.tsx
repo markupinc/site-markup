@@ -68,7 +68,7 @@ export type ResultadoEnvio =
   | { tipo: "enviado"; enviadoEm: string; fila?: InfoFila }
   | { tipo: "ja_enviado"; enviadoEm?: string }
   | { tipo: "aguarde"; motivo: MotivoEspera; liberaEm: string; agora: string; fila?: InfoFila }
-  | { tipo: "falhou"; detalhe: string; bloqueio: boolean }
+  | { tipo: "falhou"; detalhe: string; bloqueio: boolean; invalido?: boolean }
   | { tipo: "parar"; detalhe: string }
   | { tipo: "rede" };
 
@@ -82,7 +82,7 @@ export function resultadoDe(json: any): ResultadoEnvio {
     case "aguarde":
       return { tipo: "aguarde", motivo: json.motivo, liberaEm: json.libera_em, agora: json.agora, fila: json.fila };
     case "uazapi_falhou":
-      return { tipo: "falhou", detalhe: json.detalhe || "erro no Uazapi", bloqueio: Boolean(json.bloqueio) };
+      return { tipo: "falhou", detalhe: json.detalhe || "erro no Uazapi", bloqueio: Boolean(json.bloqueio), invalido: Boolean(json.invalido) };
     case "sem_whatsapp":
       return { tipo: "falhou", detalhe: "sem WhatsApp", bloqueio: false };
     case "contato_nao_encontrado":
@@ -95,15 +95,21 @@ export function resultadoDe(json: any): ResultadoEnvio {
     case "senha_incorreta":
     case "nao_autorizado":
       return { tipo: "parar", detalhe: "Sessão expirada. Entre de novo." };
+    case "fila_indisponivel":
+      return { tipo: "falhou", detalhe: "a trava da fila não respondeu", bloqueio: false };
+    case "erro_interno":
+      return { tipo: "falhou", detalhe: `erro no servidor (${json.detalhe || "sem detalhe"})`, bloqueio: false };
     default:
-      return { tipo: "parar", detalhe: "Erro no servidor. Tente de novo em instantes." };
+      // Resposta que não é do site (queda, tempo esgotado no servidor, etc.): falha só deste contato
+      return { tipo: "falhou", detalhe: `erro no servidor${json?._http ? ` (HTTP ${json._http})` : ""}`, bloqueio: false };
   }
 }
 
 /** POST JSON; erro de rede vira { tipo: "rede" } em quem chamar resultadoDe. */
 export async function postar(caminho: string, corpo: Record<string, unknown>): Promise<any> {
   const r = await fetch(caminho, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
-  return r.json().catch(() => ({}));
+  const json = await r.json().catch(() => null);
+  return json && typeof json === "object" ? json : { _http: r.status };
 }
 
 export const TEXTO_MOTIVO: Record<MotivoEspera, string> = {
@@ -125,7 +131,7 @@ export function textoDoResultado(r: ResultadoEnvio): { texto: string; erro?: boo
       return { texto: `Trava de segurança (${TEXTO_MOTIVO[r.motivo] || "aguarde"}): libera em ${contagem(espera)}`, erro: true };
     }
     case "falhou":
-      return { texto: `Não enviou: ${r.detalhe}`, erro: true };
+      return { texto: r.invalido ? `Pulado: ${r.detalhe}` : `Não enviou: ${r.detalhe}`, erro: true };
     case "parar":
       return { texto: r.detalhe, erro: true };
     case "rede":
