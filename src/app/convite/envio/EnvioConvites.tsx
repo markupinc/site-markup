@@ -228,9 +228,17 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     const marcar = (em: string) => setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, enviado_em: em } : x)) : lista));
     if (r.tipo === "enviado") marcar(r.enviadoEm);
     if (r.tipo === "ja_enviado" && r.enviadoEm) marcar(r.enviadoEm);
-    if (r.tipo === "falhou" && r.invalido) {
-      const motivo = r.detalhe;
-      setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, pulado: true, pulado_motivo: motivo } : x)) : lista));
+    if (r.tipo === "falhou" && !r.bloqueio) {
+      // Erro deste contato: fica pulado ("não enviado") com o motivo, e a fila segue.
+      // Quando o servidor não chegou a marcar (resposta quebrada, erro interno), marca daqui.
+      if (!r.pulado && !previa) {
+        const json = await api("/api/convite/pular", { codigo: c.codigo, pulado: true, motivo: r.detalhe }).catch(() => null);
+        if (json?.ok) r = { ...r, pulado: true };
+      }
+      if (r.pulado) {
+        const motivo = r.detalhe;
+        setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, pulado: true, pulado_motivo: motivo } : x)) : lista));
+      }
     }
     setSituacao((st) => ({ ...st, [c.codigo]: textoDoResultado(r) }));
     return r;
@@ -347,6 +355,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     [convidados]
   );
   const totalFila = useMemo(() => (convidados || []).filter((c) => c.whatsapp && (c.enviado_em || !c.pulado)).length, [convidados]);
+  const totalPulados = (convidados || []).filter((c) => c.whatsapp && !c.enviado_em && c.pulado).length;
 
   const visiveis = useMemo(() => {
     if (!convidados) return [];
@@ -448,6 +457,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
             chamarCanal={chamarCanal}
             pendentes={pendentes}
             total={totalFila}
+            pulados={totalPulados}
             enviados={contagem.enviados}
             enviar={(codigo) => {
               const c = convidados.find((x) => x.codigo === codigo);

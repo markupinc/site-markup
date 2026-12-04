@@ -199,7 +199,15 @@ export default function CampanhaPage() {
       const em = r.enviadoEm!;
       setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, enviado_em: em, erro: null } : x)));
     }
-    if (r.tipo === "falhou") setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, erro: r.detalhe, pulado: x.pulado || r.invalido } : x)));
+    if (r.tipo === "falhou" && !r.bloqueio && !r.pulado) {
+      // Erro deste contato que o servidor não chegou a marcar: pula daqui (fica "não enviado", com o erro)
+      const { error } = await db().from("disparo_contatos").update({ pulado: true, erro: r.detalhe }).eq("id", c.id);
+      if (!error) r = { ...r, pulado: true };
+    }
+    if (r.tipo === "falhou") {
+      const f = r;
+      setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, erro: f.detalhe, pulado: x.pulado || Boolean(f.pulado) } : x)));
+    }
     setSituacao((st) => ({ ...st, [c.id]: textoDoResultado(r) }));
     return r;
   }
@@ -229,6 +237,7 @@ export default function CampanhaPage() {
   const pendentes = useMemo(() => contatos.filter((c) => !c.enviado_em && !c.pulado).map((c) => ({ id: c.id, nome: c.nome })), [contatos]);
   const enviados = contatos.filter((c) => c.enviado_em).length;
   const totalFila = contatos.filter((c) => c.enviado_em || !c.pulado).length;
+  const totalPulados = contatos.filter((c) => !c.enviado_em && c.pulado).length;
   const contagem = useMemo(() => Object.fromEntries(FILTROS.map((f) => [f.id, contatos.filter(f.teste).length])) as Record<Filtro, number>, [contatos]);
   const visiveis = useMemo(() => {
     const teste = FILTROS.find((f) => f.id === filtro)!.teste;
@@ -279,6 +288,7 @@ export default function CampanhaPage() {
         chamarCanal={(corpo) => postar("/api/disparos/canal", corpo)}
         pendentes={pendentes}
         total={totalFila}
+        pulados={totalPulados}
         enviados={enviados}
         enviar={(cid) => {
           const c = contatos.find((x) => x.id === cid);

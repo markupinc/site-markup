@@ -50,6 +50,8 @@ interface Props {
   onCanal?: (configurado: boolean) => void;
   /** Motivo para não deixar iniciar (ex.: modelo ainda com texto de exemplo). */
   bloqueio?: string;
+  /** Quantos estão pulados (fora da fila, ainda não enviados). */
+  pulados?: number;
 }
 
 const ERROS_CANAL: Record<string, string> = {
@@ -71,7 +73,7 @@ function previsao(n: number, r: Regras | null): string {
   return min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
 }
 
-export default function Disparador({ tema, chave, chamarCanal, pendentes, total, enviados, enviar, onCanal, bloqueio }: Props) {
+export default function Disparador({ tema, chave, chamarCanal, pendentes, total, enviados, enviar, onCanal, bloqueio, pulados = 0 }: Props) {
   const [canal, setCanal] = useState<Canal | null>(null);
   const [formUazapi, setFormUazapi] = useState({ aberto: false, servidor: "", token: "" });
   const [msgCanal, setMsgCanal] = useState<{ texto: string; erro?: boolean } | null>(null);
@@ -222,18 +224,19 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
         }
         case "falhou":
           pulados.add(item.id);
-          if (r.invalido) {
-            // número inexistente: problema do contato, não do disparo. Pula e segue.
-            anotar(`Pulado ${item.nome}: ${r.detalhe}`, true);
-            break;
-          }
-          falhasSeguidas++;
-          anotar(`Não enviou para ${item.nome}: ${r.detalhe}`, true);
           if (r.bloqueio) {
+            anotar(`Não enviou para ${item.nome}: ${r.detalhe}`, true);
             return parar({ tipo: "erro", texto: `Parei por segurança: o WhatsApp sinalizou restrição ("${r.detalhe}"). Espere algumas horas antes de continuar.` });
           }
+          anotar(r.pulado ? `Pulado ${item.nome}: ${r.detalhe}` : `Não enviou para ${item.nome}: ${r.detalhe}`, true);
+          // número inexistente é problema do contato: não conta para a parada de segurança
+          if (r.invalido) break;
+          falhasSeguidas++;
           if (falhasSeguidas >= 3) {
-            return parar({ tipo: "erro", texto: `Parei: 3 envios seguidos falharam (último: "${r.detalhe}"). Confira o Uazapi e o número antes de continuar.` });
+            return parar({
+              tipo: "erro",
+              texto: `Parei: 3 envios seguidos falharam (último: "${r.detalhe}"). Pode ser o Uazapi: confira antes de continuar. Se não era problema dos contatos, use "Voltar à fila" neles.`,
+            });
           }
           break;
         case "rede": {
@@ -308,6 +311,11 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
           : { texto: `${fase.motivo === "fora_do_horario" ? "Fora do horário de envio" : "Limite do dia atingido"}: volta às ${hora(fase.ate)}${falta > 12 * 3600_000 ? " de amanhã" : ""}`, tom: "espera" };
   } else if (fase.tipo === "sem_internet") status = { texto: `Sem conexão. Tentando de novo em ${contagem(fase.ate - agora)}…`, tom: "erro" };
   else if (fase.tipo === "erro") status = { texto: fase.texto, tom: "erro" };
+  else if (faltam === 0 && total > 0 && pulados > 0)
+    status = {
+      texto: `Fila terminou. ${pulados} ${pulados === 1 ? "pulado ficou" : "pulados ficaram"} sem envio: veja o motivo no filtro Pulados.`,
+      tom: "neutro",
+    };
   else if (faltam === 0 && total > 0) status = { texto: "Tudo enviado ✓", tom: "ok" };
   else if (fase.tipo === "concluida")
     status = {

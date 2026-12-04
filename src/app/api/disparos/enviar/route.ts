@@ -50,7 +50,7 @@ async function enviar(request: NextRequest) {
     async registrarErro(detalhe) {
       if (detalhe) await db.from("disparo_contatos").update({ erro: detalhe }).eq("id", id);
     },
-    async aoNumeroInvalido() {
+    async aoPular() {
       await db.from("disparo_contatos").update({ pulado: true }).eq("id", id);
     },
   });

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Pular / voltar à fila em /convite/envio. Corpo: { senha, codigo, pulado }.
- * Pulado continua na lista como "não enviado"; o disparo automático passa por cima.
+ * Corpo opcional: motivo (texto). Pulado continua na lista como "não enviado"; o disparo automático passa por cima.
  */
 export async function POST(request: NextRequest) {
   const corpo = await request.json().catch(() => null);
@@ -19,9 +19,11 @@ export async function POST(request: NextRequest) {
   if (!/^[A-Z2-9]{6}$/.test(codigo) || typeof corpo.pulado !== "boolean") {
     return NextResponse.json({ ok: false, erro: "pedido_invalido" }, { status: 400 });
   }
+  // motivo: quando a fila pula sozinha por um erro de envio (texto puro, só exibido como texto)
+  const motivo = typeof corpo.motivo === "string" ? corpo.motivo.trim().slice(0, 200) : "";
   const { data, error } = await banco()
     .from("almoco_convidados")
-    .update({ pulado: corpo.pulado, pulado_motivo: corpo.pulado ? "Pulado manualmente" : null })
+    .update({ pulado: corpo.pulado, pulado_motivo: corpo.pulado ? motivo || "Pulado manualmente" : null })
     .eq("codigo", codigo)
     .eq("evento", EVENTO.evento_id)
     .select("codigo");

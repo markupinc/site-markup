@@ -123,6 +123,9 @@ const SINAL_DE_BLOQUEIO = /restri|bloque|banid|\bban|rate.?limit|too many|spam|l
 export const NUMERO_INVALIDO =
   /n[aã]o (existe|tem whatsapp|possui whatsapp|est[aá] no whatsapp|[eé] (um )?whatsapp)|not (on|in|registered|a valid)|does ?n.?t exist|not exist|no whatsapp|invalid (number|phone|jid|recipient)|n[uú]mero inv[aá]lido|telefone inv[aá]lido/i;
 
+// Problema da conexão (instância desligada/desconectada): não é culpa do contato, então não pula; para a fila.
+const CANAL_FORA = /desconect|disconnect|not connected|n[aã]o conectad|logged ?out|deslogad|qr ?code|instance (not|is not)|inst[aâ]ncia/i;
+
 async function enviarUazapi(servidor: string, token: string, numero: string, texto: string) {
   try {
     const resposta = await fetch(`${servidor}/send/text`, {
@@ -136,10 +139,15 @@ async function enviarUazapi(servidor: string, token: string, numero: string, tex
     if (resposta.ok) return { ok: true as const };
     const detalhe = String(json?.message_ptbr || json?.message || json?.error || `HTTP ${resposta.status}`).slice(0, 300);
     const invalido = NUMERO_INVALIDO.test(detalhe);
-    return { ok: false as const, detalhe, invalido, bloqueio: !invalido && (resposta.status === 429 || SINAL_DE_BLOQUEIO.test(detalhe)) };
+    const bloqueio = !invalido && (resposta.status === 429 || SINAL_DE_BLOQUEIO.test(detalhe));
+    const canal = !invalido && !bloqueio && (resposta.status === 401 || resposta.status === 403 || CANAL_FORA.test(detalhe));
+    return { ok: false as const, detalhe, invalido, bloqueio, canal };
   } catch (e) {
-    const detalhe = e instanceof Error && e.name === "TimeoutError" ? "O Uazapi demorou para responder." : "Não consegui falar com o Uazapi.";
-    return { ok: false as const, detalhe, invalido: false, bloqueio: false };
+    // Demorou: a mensagem pode ter saído. Pula o contato em vez de arriscar mandar duas vezes.
+    if (e instanceof Error && e.name === "TimeoutError") {
+      return { ok: false as const, detalhe: "O Uazapi demorou para responder (confira no WhatsApp se chegou).", invalido: false, bloqueio: false, canal: false };
+    }
+    return { ok: false as const, detalhe: "Não consegui falar com o Uazapi.", invalido: false, bloqueio: false, canal: true };
   }
 }
 
@@ -159,8 +167,8 @@ export async function enviarComTrava(o: {
   desfazer: (agora: string) => Promise<void>;
   /** Guarda o motivo da falha (opcional). */
   registrarErro?: (detalhe: string | null) => Promise<void>;
-  /** Número não existe / não tem WhatsApp: marca como pulado (sai da fila automática). */
-  aoNumeroInvalido?: (detalhe: string) => Promise<void>;
+  /** Falha deste contato (número inexistente ou outro erro do envio): marca como pulado com o motivo. */
+  aoPular?: (detalhe: string) => Promise<void>;
 }): Promise<{ status: number; corpo: Record<string, unknown> }> {
   if (!o.numero) return { status: 400, corpo: { ok: false, erro: "sem_whatsapp" } };
   if (o.enviadoEm && !o.reenviar) return { status: 409, corpo: { ok: false, erro: "ja_enviado", enviado_em: o.enviadoEm } };
@@ -179,8 +187,14 @@ export async function enviarComTrava(o: {
   if (!r.ok) {
     await o.desfazer(agora);
     await o.registrarErro?.(r.detalhe);
-    if (r.invalido) await o.aoNumeroInvalido?.(r.detalhe);
-    return { status: 502, corpo: { ok: false, erro: "uazapi_falhou", detalhe: r.detalhe, bloqueio: r.bloqueio, invalido: r.invalido, fila: vez } };
+    // Restrição do número ou Uazapi fora do ar: a fila para e o contato continua na fila.
+    // Qualquer outro erro é deste contato: pula (fica "não enviado") e a fila segue.
+    const pulado = !r.bloqueio && !r.canal && Boolean(o.aoPular);
+    if (pulado) await o.aoPular!(r.detalhe);
+    return {
+      status: 502,
+      corpo: { ok: false, erro: "uazapi_falhou", detalhe: r.detalhe, bloqueio: r.bloqueio, canal: r.canal, invalido: r.invalido, pulado, fila: vez },
+    };
   }
   await o.registrarErro?.(null);
   return { status: 200, corpo: { ok: true, enviado_em: agora, fila: vez } };

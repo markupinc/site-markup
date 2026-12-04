@@ -64,7 +64,7 @@ async function enviar(request: NextRequest) {
         .eq("evento", EVENTO.evento_id)
         .eq("enviado_em", agora);
     },
-    async aoNumeroInvalido(detalhe) {
+    async aoPular(detalhe) {
       await db
         .from("almoco_convidados")
         .update({ pulado: true, pulado_motivo: detalhe.slice(0, 200) })

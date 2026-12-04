@@ -68,7 +68,8 @@ export type ResultadoEnvio =
   | { tipo: "enviado"; enviadoEm: string; fila?: InfoFila }
   | { tipo: "ja_enviado"; enviadoEm?: string }
   | { tipo: "aguarde"; motivo: MotivoEspera; liberaEm: string; agora: string; fila?: InfoFila }
-  | { tipo: "falhou"; detalhe: string; bloqueio: boolean; invalido?: boolean }
+  // pulado: o contato ficou marcado como pulado (fora da fila, "não enviado")
+  | { tipo: "falhou"; detalhe: string; bloqueio: boolean; invalido?: boolean; pulado?: boolean }
   | { tipo: "parar"; detalhe: string }
   | { tipo: "rede" };
 
@@ -82,7 +83,10 @@ export function resultadoDe(json: any): ResultadoEnvio {
     case "aguarde":
       return { tipo: "aguarde", motivo: json.motivo, liberaEm: json.libera_em, agora: json.agora, fila: json.fila };
     case "uazapi_falhou":
-      return { tipo: "falhou", detalhe: json.detalhe || "erro no Uazapi", bloqueio: Boolean(json.bloqueio), invalido: Boolean(json.invalido) };
+      if (json.canal) {
+        return { tipo: "parar", detalhe: `O Uazapi não está conectado ao WhatsApp (${json.detalhe || "sem detalhe"}). Confira a instância e clique em Continuar.` };
+      }
+      return { tipo: "falhou", detalhe: json.detalhe || "erro no Uazapi", bloqueio: Boolean(json.bloqueio), invalido: Boolean(json.invalido), pulado: Boolean(json.pulado) };
     case "sem_whatsapp":
       return { tipo: "falhou", detalhe: "sem WhatsApp", bloqueio: false };
     case "contato_nao_encontrado":
@@ -131,7 +135,7 @@ export function textoDoResultado(r: ResultadoEnvio): { texto: string; erro?: boo
       return { texto: `Trava de segurança (${TEXTO_MOTIVO[r.motivo] || "aguarde"}): libera em ${contagem(espera)}`, erro: true };
     }
     case "falhou":
-      return { texto: r.invalido ? `Pulado: ${r.detalhe}` : `Não enviou: ${r.detalhe}`, erro: true };
+      return { texto: r.pulado ? `Pulado: ${r.detalhe}` : `Não enviou: ${r.detalhe}`, erro: true };
     case "parar":
       return { texto: r.detalhe, erro: true };
     case "rede":
