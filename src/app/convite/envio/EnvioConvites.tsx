@@ -257,6 +257,29 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     setSituacao((st) => ({ ...st, [c.codigo]: { texto: pulado ? "Pulado: fica fora do disparo" : "De volta à fila" } }));
   }
 
+  /** Marcar como enviado à mão (mandou fora do disparo) ou desmarcar. Não manda mensagem. */
+  async function marcarEnviado(c: Convidado, enviado: boolean) {
+    const pergunta = enviado
+      ? `Marcar ${c.nome} como enviado? Não manda mensagem: só tira da fila do disparo.`
+      : `Desmarcar o envio de ${c.nome}? Volta a ser "não enviado" e entra de novo na fila do disparo.`;
+    if (!window.confirm(pergunta)) return;
+    const json = previa
+      ? { ok: true, enviado_em: enviado ? new Date().toISOString() : null }
+      : await api("/api/convite/marcar", { codigo: c.codigo, enviado }).catch(() => null);
+    if (!json?.ok) {
+      setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Não consegui salvar. Tente de novo.", erro: true } }));
+      return;
+    }
+    setConvidados((lista) =>
+      lista
+        ? lista.map((x) =>
+            x.codigo === c.codigo ? { ...x, enviado_em: json.enviado_em, ...(enviado ? { pulado: false, pulado_motivo: null } : {}) } : x
+          )
+        : lista
+    );
+    setSituacao((st) => ({ ...st, [c.codigo]: { texto: enviado ? "Marcado como enviado (manual)" : "Envio desmarcado: de volta à fila" } }));
+  }
+
   async function enviar(c: Convidado) {
     if (!c.whatsapp || enviando[c.codigo]) return;
     // Já enviado: só manda de novo com confirmação explícita
@@ -659,6 +682,17 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                               >
                                 {enviando[c.codigo] ? "Enviando…" : "Enviado ✓"}
                               </button>
+                            ) : null}
+                            {c.enviado_em ? (
+                              <button
+                                type="button"
+                                className={s.botaoPequeno}
+                                disabled={!!enviando[c.codigo]}
+                                title="Volta a ser não enviado (ex.: marcou por engano)"
+                                onClick={() => marcarEnviado(c, false)}
+                              >
+                                Desmarcar envio
+                              </button>
                             ) : c.pulado ? (
                               <button
                                 type="button"
@@ -688,6 +722,17 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                                   Pular
                                 </button>
                               </>
+                            )}
+                            {!c.enviado_em && (
+                              <button
+                                type="button"
+                                className={s.botaoPequeno}
+                                disabled={!!enviando[c.codigo]}
+                                title="Já mandei por fora: marca como enviado sem mandar mensagem"
+                                onClick={() => marcarEnviado(c, true)}
+                              >
+                                Marcar como enviado
+                              </button>
                             )}
                             <button type="button" className={s.botaoPequeno} onClick={() => copiar(mensagemDe(c), `msg-${c.codigo}`)}>
                               {copiado === `msg-${c.codigo}` ? "Copiada ✓" : "Copiar mensagem"}

@@ -220,6 +220,20 @@ export default function CampanhaPage() {
     setSituacao((st) => ({ ...st, [c.id]: { texto: pulado ? "Pulado: fica fora do disparo" : "De volta à fila" } }));
   }
 
+  /** Marcar como enviado à mão (mandou fora do disparo) ou desmarcar. Não manda mensagem. */
+  async function marcarEnviado(c: Contato, enviado: boolean) {
+    const pergunta = enviado
+      ? `Marcar ${c.nome} como enviado? Não manda mensagem: só tira da fila do disparo.`
+      : `Desmarcar o envio de ${c.nome}? Volta a ser "não enviado" e entra de novo na fila do disparo.`;
+    if (!window.confirm(pergunta)) return;
+    const enviado_em = enviado ? new Date().toISOString() : null;
+    const mudar = enviado ? { enviado_em, pulado: false, erro: null } : { enviado_em };
+    const { error } = await db().from("disparo_contatos").update(mudar).eq("id", c.id);
+    if (error) return setSituacao((st) => ({ ...st, [c.id]: { texto: "Não consegui salvar. Tente de novo.", erro: true } }));
+    setContatos((l) => l.map((x) => (x.id === c.id ? { ...x, ...mudar } : x)));
+    setSituacao((st) => ({ ...st, [c.id]: { texto: enviado ? "Marcado como enviado (manual)" : "Envio desmarcado: de volta à fila" } }));
+  }
+
   async function enviarManual(c: Contato) {
     if (enviando[c.id]) return;
     const reenviar = Boolean(c.enviado_em);
@@ -467,6 +481,15 @@ export default function CampanhaPage() {
                             {c.pulado ? "Voltar à fila" : "Pular"}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          className={s.botaoPequeno}
+                          disabled={!!enviando[c.id]}
+                          title={c.enviado_em ? "Volta a ser não enviado (ex.: marcou por engano)" : "Já mandei por fora: marca como enviado sem mandar mensagem"}
+                          onClick={() => marcarEnviado(c, !c.enviado_em)}
+                        >
+                          {c.enviado_em ? "Desmarcar envio" : "Marcar como enviado"}
+                        </button>
                         <button type="button" className={`${s.botaoPequeno} ${s.botaoPerigo}`} onClick={() => remover(c)}>
                           Remover
                         </button>
