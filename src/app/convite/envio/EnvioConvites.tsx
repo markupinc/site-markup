@@ -13,6 +13,7 @@ import s from "./envio.module.css";
 // Mesma senha (e mesma sessão) da lista de confirmações
 const CHAVE_SENHA = "markup_lista_senha";
 const CHAVE_MODELOS = "markup_envio_modelos_v3";
+const CHAVE_LEMBRETES = "markup_envio_lembretes_v1";
 
 // Sem data, hora e local de propósito: o corretor abre o convite para ver os detalhes.
 // Três modelos que se alternam pela posição na lista (1º → Modelo 1, 2º → Modelo 2, 3º → Modelo 3,
@@ -41,6 +42,28 @@ O convite é pessoal, é individual e intransferível. Abra pelo link e confirme
 {link}`,
 ];
 
+// Lembrete para quem recebeu o convite e ainda não confirmou. Dois modelos que se alternam pela posição.
+const LEMBRETES_PADRAO = [
+  `Oi, {nome}! Tudo bem? 😊
+
+Passando pra lembrar do seu convite para a *Premiação de fim de ano Markup*. Ainda não recebemos a sua confirmação.
+
+Leva só um minutinho: abra o link e confirme sua presença.
+{link}`,
+  `{nome}, sua presença na *Premiação de fim de ano Markup* é muito importante pra gente! ✨
+
+Vi que você ainda não confirmou. Confirma por aqui? É rapidinho.
+👉 {link}`,
+];
+
+// Espera mínima depois do convite antes do lembrete entrar na fila automática
+const ESPERAS = [
+  { horas: 0, rotulo: "a qualquer momento" },
+  { horas: 12, rotulo: "há 12 horas ou mais" },
+  { horas: 24, rotulo: "há 1 dia ou mais" },
+  { horas: 48, rotulo: "há 2 dias ou mais" },
+];
+
 const MSG = {
   senha: "Senha incorreta.",
   config: "Preencha o Supabase na configuração.",
@@ -55,14 +78,16 @@ interface Convidado {
   confirmado_em: string | null;
   pulado?: boolean; // fica fora do disparo automático (continua "não enviado")
   pulado_motivo?: string | null;
+  lembrete_em?: string | null; // lembrete de confirmação enviado
 }
-type Filtro = "todos" | "sem" | "enviar" | "enviados" | "confirmados" | "pulados";
+type Filtro = "todos" | "sem" | "enviar" | "enviados" | "sem_confirmar" | "confirmados" | "pulados";
 
 const FILTROS: { id: Filtro; rotulo: string; teste: (c: Convidado) => boolean }[] = [
   { id: "todos", rotulo: "Todos", teste: () => true },
   { id: "sem", rotulo: "Sem WhatsApp", teste: (c) => !c.whatsapp },
   { id: "enviar", rotulo: "A enviar", teste: (c) => !!c.whatsapp && !c.enviado_em && !c.pulado },
   { id: "enviados", rotulo: "Enviados", teste: (c) => !!c.enviado_em },
+  { id: "sem_confirmar", rotulo: "Sem confirmar", teste: (c) => !!c.enviado_em && !c.confirmado_em },
   { id: "confirmados", rotulo: "Confirmados", teste: (c) => !!c.confirmado_em },
   { id: "pulados", rotulo: "Pulados", teste: (c) => !!c.pulado && !c.enviado_em },
 ];
@@ -83,6 +108,8 @@ function dadosDePrevia(): Convidado[] {
     { codigo: "EWVVBF", nome: "Max Torres", whatsapp: "82999887766", enviado_em: null, confirmado_em: null },
     { codigo: "TJPR6W", nome: "Falcão", whatsapp: null, enviado_em: null, confirmado_em: null },
     { codigo: "NWDVPH", nome: "Sammy Rocha", whatsapp: "82988776655", enviado_em: new Date(agora - 86400_000).toISOString(), confirmado_em: new Date(agora - 3 * 3600_000).toISOString() },
+    { codigo: "KQ7RMA", nome: "Bia Lima", whatsapp: "82977665544", enviado_em: new Date(agora - 2 * 86400_000).toISOString(), confirmado_em: null },
+    { codigo: "HX4TZC", nome: "Caio Nunes", whatsapp: "82966554433", enviado_em: new Date(agora - 2 * 3600_000).toISOString(), confirmado_em: null },
   ];
 }
 
@@ -95,6 +122,10 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [modelos, setModelos] = useState<string[]>(MODELOS_PADRAO);
   const [modeloAberto, setModeloAberto] = useState(0);
+  const [lembretes, setLembretes] = useState<string[]>(LEMBRETES_PADRAO);
+  const [lembreteAberto, setLembreteAberto] = useState(0);
+  const [esperaHoras, setEsperaHoras] = useState(24);
+  const [agoraMs, setAgoraMs] = useState(() => Date.now());
   const [rascunho, setRascunho] = useState<Record<string, { nome: string; whatsapp: string }>>({});
   const [situacao, setSituacao] = useState<Record<string, { texto: string; erro?: boolean }>>({});
   const [copiado, setCopiado] = useState("");
@@ -148,6 +179,8 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     try {
       const salvos = JSON.parse(localStorage.getItem(CHAVE_MODELOS) || "null");
       if (Array.isArray(salvos) && salvos.length === MODELOS_PADRAO.length && salvos.every((t) => typeof t === "string")) setModelos(salvos);
+      const lems = JSON.parse(localStorage.getItem(CHAVE_LEMBRETES) || "null");
+      if (Array.isArray(lems) && lems.length === LEMBRETES_PADRAO.length && lems.every((t) => typeof t === "string")) setLembretes(lems);
     } catch {}
     if (previa) {
       carregar("");
@@ -162,6 +195,22 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     } catch {}
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Relógio da espera do lembrete (quem passa a ter 1 dia de convite entra na fila sozinho)
+  useEffect(() => {
+    const id = setInterval(() => setAgoraMs(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+
+  function mudarLembrete(i: number, texto: string) {
+    setLembretes((atuais) => {
+      const novos = atuais.map((t, j) => (j === i ? texto : t));
+      try {
+        localStorage.setItem(CHAVE_LEMBRETES, JSON.stringify(novos));
+      } catch {}
+      return novos;
+    });
+  }
 
   function mudarModelo(i: number, texto: string) {
     setModelos((atuais) => {
@@ -179,6 +228,8 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   const preencher = (texto: string, c: Convidado) =>
     texto.replaceAll("{nome_completo}", c.nome).replaceAll("{nome}", primeiroNome(c.nome)).replaceAll("{link}", linkDe(c));
   const mensagemDe = (c: Convidado) => preencher(modelos[modeloDe(c)], c);
+  const lembreteDe = (c: Convidado) => Math.max(0, (convidados || []).findIndex((x) => x.codigo === c.codigo)) % LEMBRETES_PADRAO.length;
+  const mensagemLembreteDe = (c: Convidado) => preencher(lembretes[lembreteDe(c)], c);
 
   async function copiar(texto: string, chave: string) {
     try {
@@ -242,6 +293,43 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     }
     setSituacao((st) => ({ ...st, [c.codigo]: textoDoResultado(r) }));
     return r;
+  }
+
+  /** Envia o lembrete de confirmação (fila do lembrete ou botão da linha). */
+  async function lembrarUm(c: Convidado, reenviar: boolean): Promise<ResultadoEnvio> {
+    let r: ResultadoEnvio;
+    if (previa) {
+      await new Promise((ok) => setTimeout(ok, 600));
+      const agora = new Date();
+      r = { tipo: "enviado", enviadoEm: agora.toISOString(), fila: { agora: agora.toISOString(), proximo_em: new Date(agora.getTime() + 5000).toISOString(), pausa: false } };
+    } else {
+      try {
+        r = resultadoDe(await api("/api/convite/lembrete", { codigo: c.codigo, mensagem: mensagemLembreteDe(c), reenviar }));
+      } catch {
+        r = { tipo: "rede" };
+      }
+    }
+    const atualizar = (mudar: Partial<Convidado>) =>
+      setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, ...mudar } : x)) : lista));
+    if (r.tipo === "enviado") atualizar({ lembrete_em: r.enviadoEm });
+    if (r.tipo === "ja_enviado" && r.confirmadoEm) atualizar({ confirmado_em: r.confirmadoEm });
+    if (r.tipo === "ja_enviado" && r.enviadoEm) atualizar({ lembrete_em: r.enviadoEm });
+    const t = textoDoResultado(r);
+    setSituacao((st) => ({ ...st, [c.codigo]: r.tipo === "enviado" ? { texto: "Lembrete enviado pelo Uazapi" } : t }));
+    return r;
+  }
+
+  async function lembrar(c: Convidado) {
+    if (!c.whatsapp || enviando[c.codigo]) return;
+    const reenviar = Boolean(c.lembrete_em);
+    if (reenviar && !window.confirm(`${c.nome} já recebeu o lembrete em ${quando(c.lembrete_em!)}. Enviar de novo?`)) return;
+    setEnviando((st) => ({ ...st, [c.codigo]: true }));
+    setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Enviando lembrete…" } }));
+    try {
+      await lembrarUm(c, reenviar);
+    } finally {
+      setEnviando((st) => ({ ...st, [c.codigo]: false }));
+    }
   }
 
   /** Pular (fica fora do disparo automático, continua "não enviado") ou voltar à fila. */
@@ -379,6 +467,26 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
   );
   const totalFila = useMemo(() => (convidados || []).filter((c) => c.whatsapp && (c.enviado_em || !c.pulado)).length, [convidados]);
   const totalPulados = (convidados || []).filter((c) => c.whatsapp && !c.enviado_em && c.pulado).length;
+
+  // Fila do lembrete: recebeu o convite (há o tempo escolhido), não confirmou e ainda não foi lembrado
+  const pendentesLembrete = useMemo(
+    () =>
+      (convidados || [])
+        .filter(
+          (c) =>
+            c.whatsapp &&
+            c.enviado_em &&
+            !c.confirmado_em &&
+            !c.lembrete_em &&
+            agoraMs - Date.parse(c.enviado_em) >= esperaHoras * 3600_000
+        )
+        .map((c) => ({ id: c.codigo, nome: c.nome })),
+    [convidados, agoraMs, esperaHoras]
+  );
+  const lembretesEnviados = (convidados || []).filter((c) => c.lembrete_em).length;
+  const aguardandoEspera = (convidados || []).filter(
+    (c) => c.whatsapp && c.enviado_em && !c.confirmado_em && !c.lembrete_em && agoraMs - Date.parse(c.enviado_em) < esperaHoras * 3600_000
+  ).length;
 
   const visiveis = useMemo(() => {
     if (!convidados) return [];
@@ -545,6 +653,88 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
           </section>
 
           <section className={s.caixa}>
+            <h2 className={s.caixaTitulo}>Lembrete de confirmação</h2>
+            <p className={s.dica} style={{ margin: "0 0 12px" }}>
+              Segunda mensagem para quem já recebeu o convite e ainda não confirmou. Quem confirma sai da fila sozinho, inclusive no meio do disparo.
+              Os dois modelos se alternam na lista. Cada pessoa recebe um lembrete só (para mandar de novo, use o botão da linha).
+            </p>
+            <div className={s.filtros}>
+              {lembretes.map((_, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`${s.filtro} ${lembreteAberto === i ? s.filtroAtivo : ""}`}
+                  onClick={() => setLembreteAberto(i)}
+                >
+                  Lembrete {i + 1}
+                </button>
+              ))}
+            </div>
+            {(() => {
+              const exemplo =
+                convidados.find((c) => lembreteDe(c) === lembreteAberto) ||
+                ({ codigo: "EWVVBF", nome: "Max Torres", whatsapp: null, enviado_em: null, confirmado_em: null } as Convidado);
+              return (
+                <div className={s.modeloGrade}>
+                  <div>
+                    <textarea
+                      className={s.mensagem}
+                      value={lembretes[lembreteAberto]}
+                      onChange={(e) => mudarLembrete(lembreteAberto, e.target.value)}
+                      aria-label={`Texto do Lembrete ${lembreteAberto + 1}`}
+                    />
+                    <p className={s.dica}>
+                      Mesmos campos: <b>{"{nome}"}</b>, <b>{"{nome_completo}"}</b> e <b>{"{link}"}</b>. Os textos ficam salvos neste navegador.{" "}
+                      {lembretes[lembreteAberto] !== LEMBRETES_PADRAO[lembreteAberto] && (
+                        <button
+                          type="button"
+                          className={s.botaoPequeno}
+                          style={{ height: 26 }}
+                          onClick={() => mudarLembrete(lembreteAberto, LEMBRETES_PADRAO[lembreteAberto])}
+                        >
+                          Voltar ao texto padrão
+                        </button>
+                      )}
+                    </p>
+                  </div>
+                  <div className={s.previaZap} aria-label="Prévia do lembrete">
+                    <div className={s.previaRotulo}>Prévia para {exemplo.nome}</div>
+                    <div className={s.balao}>{formatoZap(preencher(lembretes[lembreteAberto], exemplo))}</div>
+                  </div>
+                </div>
+              );
+            })()}
+            <p className={s.dica} style={{ margin: "12px 0 0" }}>
+              Lembrar quem recebeu o convite{" "}
+              <select aria-label="Espera depois do convite" value={esperaHoras} onChange={(e) => setEsperaHoras(Number(e.target.value))}>
+                {ESPERAS.map((e) => (
+                  <option key={e.horas} value={e.horas}>
+                    {e.rotulo}
+                  </option>
+                ))}
+              </select>
+              {aguardandoEspera > 0 && ` · ${aguardandoEspera} ainda dentro do prazo (entram na fila quando completar)`}
+            </p>
+          </section>
+
+          <Disparador
+            tema="claro"
+            semCanal
+            titulo="Lembrete automático"
+            chave={`${EVENTO.evento_id}-lembrete`}
+            chamarCanal={chamarCanal}
+            pendentes={pendentesLembrete}
+            total={lembretesEnviados + pendentesLembrete.length}
+            enviados={lembretesEnviados}
+            enviar={(codigo) => {
+              const c = convidados.find((x) => x.codigo === codigo);
+              return c ? lembrarUm(c, false) : Promise.resolve({ tipo: "ja_enviado" } as ResultadoEnvio);
+            }}
+            vazio="Ninguém para lembrar agora."
+            ajuda="Usa o mesmo número e as mesmas travas do convite. Envia um por vez, só para quem recebeu o convite e ainda não confirmou. Tudo fica marcado no banco: se fechar a página, é só voltar e clicar em Continuar."
+          />
+
+          <section className={s.caixa}>
             <h2 className={s.caixaTitulo}>Adicionar convidado</h2>
             <form className={s.novo} onSubmit={adicionar}>
               <input
@@ -663,6 +853,7 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                             ) : (
                               <span className={`${s.selo} ${s.seloPendente}`}>Não enviado</span>
                             )}
+                            {c.lembrete_em && <span className={`${s.selo} ${s.seloLembrete}`}>Lembrete {quando(c.lembrete_em)}</span>}
                             {c.pulado && !c.enviado_em && (
                               <span className={`${s.selo} ${s.seloPulado}`} title={c.pulado_motivo || undefined}>
                                 Pulado{c.pulado_motivo && c.pulado_motivo !== "Pulado manualmente" ? `: ${c.pulado_motivo}` : ""}
@@ -722,6 +913,17 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                                   Pular
                                 </button>
                               </>
+                            )}
+                            {c.enviado_em && !c.confirmado_em && (
+                              <button
+                                type="button"
+                                className={s.botaoPequeno}
+                                disabled={!c.whatsapp || !uazapiOk || !!enviando[c.codigo]}
+                                title={c.lembrete_em ? "Já recebeu o lembrete. Clique para mandar de novo (pede confirmação)." : "Manda agora o lembrete de confirmação"}
+                                onClick={() => lembrar(c)}
+                              >
+                                {enviando[c.codigo] ? "Enviando…" : c.lembrete_em ? "Lembrar de novo" : "Lembrar"}
+                              </button>
                             )}
                             {!c.enviado_em && (
                               <button

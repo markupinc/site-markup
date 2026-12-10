@@ -66,7 +66,8 @@ export interface InfoFila {
 
 export type ResultadoEnvio =
   | { tipo: "enviado"; enviadoEm: string; fila?: InfoFila }
-  | { tipo: "ja_enviado"; enviadoEm?: string }
+  // confirmadoEm: lembrete recusado porque a pessoa já confirmou presença
+  | { tipo: "ja_enviado"; enviadoEm?: string; confirmadoEm?: string }
   | { tipo: "aguarde"; motivo: MotivoEspera; liberaEm: string; agora: string; fila?: InfoFila }
   // pulado: o contato ficou marcado como pulado (fora da fila, "não enviado")
   | { tipo: "falhou"; detalhe: string; bloqueio: boolean; invalido?: boolean; pulado?: boolean }
@@ -80,6 +81,10 @@ export function resultadoDe(json: any): ResultadoEnvio {
   switch (json?.erro) {
     case "ja_enviado":
       return { tipo: "ja_enviado", enviadoEm: json.enviado_em || undefined };
+    case "ja_confirmou":
+      return { tipo: "ja_enviado", confirmadoEm: json.confirmado_em || new Date().toISOString() };
+    case "convite_nao_enviado":
+      return { tipo: "falhou", detalhe: "o convite ainda não foi enviado", bloqueio: false };
     case "aguarde":
       return { tipo: "aguarde", motivo: json.motivo, liberaEm: json.libera_em, agora: json.agora, fila: json.fila };
     case "uazapi_falhou":
@@ -129,7 +134,7 @@ export function textoDoResultado(r: ResultadoEnvio): { texto: string; erro?: boo
     case "enviado":
       return { texto: "Enviado pelo Uazapi" };
     case "ja_enviado":
-      return { texto: "Já estava enviado (não mandou de novo)." };
+      return { texto: r.confirmadoEm ? "Já confirmou presença: lembrete não enviado." : "Já estava enviado (não mandou de novo)." };
     case "aguarde": {
       const espera = Date.parse(r.liberaEm) - Date.parse(r.agora);
       return { texto: `Trava de segurança (${TEXTO_MOTIVO[r.motivo] || "aguarde"}): libera em ${contagem(espera)}`, erro: true };

@@ -52,6 +52,12 @@ interface Props {
   bloqueio?: string;
   /** Quantos estão pulados (fora da fila, ainda não enviados). */
   pulados?: number;
+  /** Segunda fila na mesma página (ex.: lembrete): esconde a configuração do Uazapi e o editor de travas. */
+  semCanal?: boolean;
+  titulo?: string;
+  /** Texto de ajuda abaixo dos botões e texto da fila vazia. */
+  ajuda?: string;
+  vazio?: string;
 }
 
 const ERROS_CANAL: Record<string, string> = {
@@ -73,7 +79,22 @@ function previsao(n: number, r: Regras | null): string {
   return min < 60 ? `${Math.max(1, min)} min` : `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
 }
 
-export default function Disparador({ tema, chave, chamarCanal, pendentes, total, enviados, enviar, onCanal, bloqueio, pulados = 0 }: Props) {
+export default function Disparador({
+  tema,
+  chave,
+  chamarCanal,
+  pendentes,
+  total,
+  enviados,
+  enviar,
+  onCanal,
+  bloqueio,
+  pulados = 0,
+  semCanal = false,
+  titulo = "Disparo automático",
+  ajuda,
+  vazio = "Ninguém na fila (coloque os WhatsApps).",
+}: Props) {
   const [canal, setCanal] = useState<Canal | null>(null);
   const [formUazapi, setFormUazapi] = useState({ aberto: false, servidor: "", token: "" });
   const [msgCanal, setMsgCanal] = useState<{ texto: string; erro?: boolean } | null>(null);
@@ -324,54 +345,58 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
     };
   else if (esperaParada && esperaParada.ate > agora)
     status = { texto: `Parado. Próximo envio liberado às ${hora(esperaParada.ate)} (${TEXTO_MOTIVO[esperaParada.motivo] || "trava"}).`, tom: "neutro" };
-  else status = { texto: faltam > 0 ? `Parado. ${faltam} na fila.` : "Ninguém na fila (coloque os WhatsApps).", tom: "neutro" };
+  else status = { texto: faltam > 0 ? `Parado. ${faltam} na fila.` : vazio, tom: "neutro" };
 
   return (
     <div className={`${s.raiz} ${tema === "escuro" ? s.escuro : s.claro}`}>
-      <section className={s.caixa}>
-        <h2 className={s.titulo}>Número de envio (Uazapi)</h2>
-        {canal?.configurado && !formUazapi.aberto ? (
-          <p className={s.dica} style={{ margin: 0 }}>
-            <span className={`${s.selo} ${s.seloOk}`}>Configurado</span> Servidor <b>{canal.servidor}</b> · token {canal.token}{" "}
-            <button type="button" className={s.botaoPequeno} onClick={() => setFormUazapi({ aberto: true, servidor: canal.servidor, token: "" })}>
-              Alterar
-            </button>
-          </p>
-        ) : (
-          <form className={s.linhaForm} onSubmit={salvarUazapi}>
-            <input
-              className={s.input}
-              type="url"
-              placeholder="Link do servidor (ex.: https://suaempresa.uazapi.com)"
-              aria-label="Link do servidor do Uazapi"
-              value={formUazapi.servidor}
-              onChange={(e) => setFormUazapi((f) => ({ ...f, servidor: e.target.value }))}
-            />
-            <input
-              className={s.input}
-              type="password"
-              autoComplete="off"
-              placeholder={canal?.configurado ? "Token (em branco mantém o atual)" : "Token da instância"}
-              aria-label="Token da instância do Uazapi"
-              value={formUazapi.token}
-              onChange={(e) => setFormUazapi((f) => ({ ...f, token: e.target.value }))}
-            />
-            <button type="submit" className={s.botao}>
-              Salvar
-            </button>
-          </form>
-        )}
-        {msgCanal && <p className={`${s.dica} ${msgCanal.erro ? s.textoErro : ""}`}>{msgCanal.texto}</p>}
-      </section>
+      {!semCanal && (
+        <section className={s.caixa}>
+          <h2 className={s.titulo}>Número de envio (Uazapi)</h2>
+          {canal?.configurado && !formUazapi.aberto ? (
+            <p className={s.dica} style={{ margin: 0 }}>
+              <span className={`${s.selo} ${s.seloOk}`}>Configurado</span> Servidor <b>{canal.servidor}</b> · token {canal.token}{" "}
+              <button type="button" className={s.botaoPequeno} onClick={() => setFormUazapi({ aberto: true, servidor: canal.servidor, token: "" })}>
+                Alterar
+              </button>
+            </p>
+          ) : (
+            <form className={s.linhaForm} onSubmit={salvarUazapi}>
+              <input
+                className={s.input}
+                type="url"
+                placeholder="Link do servidor (ex.: https://suaempresa.uazapi.com)"
+                aria-label="Link do servidor do Uazapi"
+                value={formUazapi.servidor}
+                onChange={(e) => setFormUazapi((f) => ({ ...f, servidor: e.target.value }))}
+              />
+              <input
+                className={s.input}
+                type="password"
+                autoComplete="off"
+                placeholder={canal?.configurado ? "Token (em branco mantém o atual)" : "Token da instância"}
+                aria-label="Token da instância do Uazapi"
+                value={formUazapi.token}
+                onChange={(e) => setFormUazapi((f) => ({ ...f, token: e.target.value }))}
+              />
+              <button type="submit" className={s.botao}>
+                Salvar
+              </button>
+            </form>
+          )}
+          {msgCanal && <p className={`${s.dica} ${msgCanal.erro ? s.textoErro : ""}`}>{msgCanal.texto}</p>}
+        </section>
+      )}
 
       <section className={s.caixa}>
         <div className={s.cabeca}>
           <h2 className={s.titulo} style={{ margin: 0 }}>
-            Disparo automático
+            {titulo}
           </h2>
-          <button type="button" className={s.botaoPequeno} onClick={() => setRegrasAbertas((a) => !a)} disabled={!regras}>
-            {regrasAbertas ? "Fechar travas" : "Travas de segurança"}
-          </button>
+          {!semCanal && (
+            <button type="button" className={s.botaoPequeno} onClick={() => setRegrasAbertas((a) => !a)} disabled={!regras}>
+              {regrasAbertas ? "Fechar travas" : "Travas de segurança"}
+            </button>
+          )}
         </div>
 
         {r && !regrasAbertas && (
@@ -450,8 +475,8 @@ export default function Disparador({ tema, chave, chamarCanal, pendentes, total,
           )}
         </div>
         <p className={s.dica}>
-          Envia um por vez, na ordem da lista, só para quem ainda não recebeu (os pulados ficam de fora). Tudo o que sai fica marcado no banco: se a internet cair ou
-          você fechar a página, é só voltar e clicar em Continuar. Deixe esta aba aberta enquanto envia.
+          {ajuda ??
+            "Envia um por vez, na ordem da lista, só para quem ainda não recebeu (os pulados ficam de fora). Tudo o que sai fica marcado no banco: se a internet cair ou você fechar a página, é só voltar e clicar em Continuar. Deixe esta aba aberta enquanto envia."}
         </p>
 
         {log.length > 0 && (
