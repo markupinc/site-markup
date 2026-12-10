@@ -55,17 +55,17 @@ async function lembrar(request: NextRequest) {
   if (!atual) return NextResponse.json({ ok: false, erro: "convidado_nao_encontrado" }, { status: 404 });
   if (!atual.enviado_em) return NextResponse.json({ ok: false, erro: "convite_nao_enviado" }, { status: 400 });
 
-  // Mesma regra da lista: confirmou = tem confirmação com o mesmo WhatsApp
-  if (atual.whatsapp) {
-    const { data: conf } = await db
-      .from("almoco_confirmacoes")
-      .select("criado_em")
-      .eq("evento", EVENTO.evento_id)
-      .in("whatsapp", comESem9(atual.whatsapp))
-      .order("criado_em", { ascending: true })
-      .limit(1);
-    if (conf?.length) return NextResponse.json({ ok: false, erro: "ja_confirmou", confirmado_em: conf[0].criado_em }, { status: 409 });
-  }
+  // Mesma regra da lista: confirmou = confirmação ligada a este convite ou com o mesmo WhatsApp (com ou sem o 9)
+  const filtro = atual.whatsapp
+    ? `codigo.eq.${codigo},whatsapp.in.(${comESem9(atual.whatsapp).join(",")})`
+    : `codigo.eq.${codigo}`;
+  const buscar = (f: string) =>
+    db.from("almoco_confirmacoes").select("criado_em").eq("evento", EVENTO.evento_id).or(f).order("criado_em", { ascending: true }).limit(1);
+  let { data: conf, error: erroConf } = await buscar(filtro);
+  // Banco ainda sem a coluna codigo (migration 024): confere só pelo número
+  if (erroConf && atual.whatsapp) ({ data: conf, error: erroConf } = await buscar(`whatsapp.in.(${comESem9(atual.whatsapp).join(",")})`));
+  if (erroConf) return NextResponse.json({ ok: false, erro: "erro_interno", detalhe: "Não consegui conferir a confirmação." }, { status: 500 });
+  if (conf?.length) return NextResponse.json({ ok: false, erro: "ja_confirmou", confirmado_em: conf[0].criado_em }, { status: 409 });
 
   const { status, corpo: resposta } = await enviarComTrava({
     numero: atual.whatsapp,

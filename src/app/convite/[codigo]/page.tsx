@@ -16,5 +16,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 
 export default async function ConvitePorCodigo({ params, searchParams }: { params: Params; searchParams: Busca }) {
   const [{ codigo }, busca] = await Promise.all([params, searchParams]);
-  return <ConviteCarta nome={await nomeDoCodigo(codigo)} previa={"previa" in busca} />;
+  const nome = await nomeDoCodigo(codigo);
+  // Código só segue para a confirmação se for de um convidado de verdade
+  return <ConviteCarta nome={nome} previa={"previa" in busca} codigo={nome ? codigo.toUpperCase() : undefined} />;
 }

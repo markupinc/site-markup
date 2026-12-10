@@ -345,6 +345,34 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
     setSituacao((st) => ({ ...st, [c.codigo]: { texto: pulado ? "Pulado: fica fora do disparo" : "De volta à fila" } }));
   }
 
+  /** Confirmou com outro número: liga a confirmação (achada pelo número usado nela) a este convidado. */
+  async function vincular(c: Convidado) {
+    const digitado = window.prompt(
+      `${c.nome} confirmou com outro número?\nDigite o WhatsApp que aparece na confirmação (veja em /convite/lista):`
+    );
+    if (digitado === null) return;
+    const zap = normalizarZap(soDigitos(digitado));
+    if (!/^[0-9]{10,11}$/.test(zap)) {
+      setSituacao((st) => ({ ...st, [c.codigo]: { texto: "Número inválido. Use DDD + número.", erro: true } }));
+      return;
+    }
+    try {
+      const r = previa
+        ? { nome: c.nome, confirmado_em: new Date().toISOString() }
+        : ((await rpc("vincular_confirmacao", { p_senha: senha, p_codigo: c.codigo, p_whatsapp: zap })) as { nome: string; confirmado_em: string });
+      setConvidados((lista) => (lista ? lista.map((x) => (x.codigo === c.codigo ? { ...x, confirmado_em: r.confirmado_em } : x)) : lista));
+      setSituacao((st) => ({ ...st, [c.codigo]: { texto: `Ligado à confirmação de ${r.nome}` } }));
+    } catch (e) {
+      const m = e instanceof Error ? e.message : "";
+      const texto = m.includes("confirmacao_nao_encontrada")
+        ? "Nenhuma confirmação com esse número. Confira na lista de confirmações."
+        : m.includes("could not find the function")
+          ? "Falta rodar a migration 024 no Supabase."
+          : "Não consegui ligar. Tente de novo.";
+      setSituacao((st) => ({ ...st, [c.codigo]: { texto, erro: true } }));
+    }
+  }
+
   /** Marcar como enviado à mão (mandou fora do disparo) ou desmarcar. Não manda mensagem. */
   async function marcarEnviado(c: Convidado, enviado: boolean) {
     const pergunta = enviado
@@ -923,6 +951,16 @@ export default function EnvioConvites({ previa }: { previa: boolean }) {
                                 onClick={() => lembrar(c)}
                               >
                                 {enviando[c.codigo] ? "Enviando…" : c.lembrete_em ? "Lembrar de novo" : "Lembrar"}
+                              </button>
+                            )}
+                            {!c.confirmado_em && (
+                              <button
+                                type="button"
+                                className={s.botaoPequeno}
+                                title="A pessoa confirmou usando outro número: liga a confirmação a este convite"
+                                onClick={() => vincular(c)}
+                              >
+                                Confirmou com outro número
                               </button>
                             )}
                             {!c.enviado_em && (

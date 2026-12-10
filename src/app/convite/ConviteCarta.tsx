@@ -142,7 +142,7 @@ function assinarMovimento(aviso: () => void) {
 }
 
 // ---------- página ----------
-export default function ConviteCarta({ nome, previa }: { nome: string; previa: boolean }) {
+export default function ConviteCarta({ nome, previa, codigo }: { nome: string; previa: boolean; codigo?: string }) {
   const [etapa, setEtapa] = useState<"envelope" | "carta">("envelope");
   const [fase, setFase] = useState(0); // 1: selo · 2: aba abre · 3: prévia sobe
   const timers = useRef<number[]>([]);
@@ -182,7 +182,7 @@ export default function ConviteCarta({ nome, previa }: { nome: string; previa: b
       {!naCarta ? (
         <Envelope nome={nome || "Corretor Parceiro"} fase={fase} onAbrir={abrir} />
       ) : (
-        <Carta nome={nome} previa={previa} />
+        <Carta nome={nome} previa={previa} codigo={codigo} />
       )}
     </div>
   );
@@ -250,7 +250,7 @@ function Envelope({ nome, fase, onAbrir }: { nome: string; fase: number; onAbrir
   );
 }
 
-function Carta({ nome, previa }: { nome: string; previa: boolean }) {
+function Carta({ nome, previa, codigo }: { nome: string; previa: boolean; codigo?: string }) {
   const nomeCarta = nome || "corretor parceiro";
 
   return (
@@ -309,7 +309,7 @@ function Carta({ nome, previa }: { nome: string; previa: boolean }) {
           </p>
         </Bloco>
         <Bloco i={9}>
-          <CartaoEvento nome={nome} previa={previa} />
+          <CartaoEvento nome={nome} previa={previa} codigo={codigo} />
         </Bloco>
         <Bloco i={10}>
           <p className={s.texto}>
@@ -343,7 +343,7 @@ function Bloco({ i, children }: { i: number; children: ReactNode }) {
   );
 }
 
-function CartaoEvento({ nome, previa }: { nome: string; previa: boolean }) {
+function CartaoEvento({ nome, previa, codigo }: { nome: string; previa: boolean; codigo?: string }) {
   const data = TEM_DATA ? dataDoEvento() : null;
   return (
     <section className={s.cartao} aria-label="Premiação de fim de ano Markup">
@@ -378,7 +378,7 @@ function CartaoEvento({ nome, previa }: { nome: string; previa: boolean }) {
         <div className={s.avisoTexto}>Vale só para você e não pode ser repassado.</div>
       </div>
 
-      <Confirmacao nome={nome} previa={previa} />
+      <Confirmacao nome={nome} previa={previa} codigo={codigo} />
 
       <div className={s.acoes}>
         <a className={s.botaoContorno} href={LINK_MAPA} target="_blank" rel="noopener noreferrer">
@@ -403,7 +403,8 @@ function validar(nome: string, whatsapp: string, imobiliaria: string): Campo | n
   return null;
 }
 
-function Confirmacao({ nome, previa }: { nome: string; previa: boolean }) {
+// codigo: vem do link pessoal (/convite/CODIGO) e liga a confirmação ao convite, mesmo com outro número
+function Confirmacao({ nome, previa, codigo }: { nome: string; previa: boolean; codigo?: string }) {
   const [campos, setCampos] = useState({ nome, whatsapp: "", imobiliaria: "" });
   const [armadilha, setArmadilha] = useState("");
   const [erro, setErro] = useState<{ campo?: Campo; msg: string } | null>(null);
@@ -465,13 +466,14 @@ function Confirmacao({ nome, previa }: { nome: string; previa: boolean }) {
         await new Promise((r) => setTimeout(r, 700)); // modo prévia: simula e não grava
       } else {
         if (!supabaseConfigurado) return mostrarErro(undefined, MSG.inativa);
+        const args = { p_nome: dados.nome, p_whatsapp: dados.whatsapp, p_imobiliaria: dados.imobiliaria, p_evento: EVENTO.evento_id };
         /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
-        const { data, error } = await (createClient() as any).rpc("confirmar_presenca", {
-          p_nome: dados.nome,
-          p_whatsapp: dados.whatsapp,
-          p_imobiliaria: dados.imobiliaria,
-          p_evento: EVENTO.evento_id,
-        });
+        let { data, error } = await (createClient() as any).rpc("confirmar_presenca", codigo ? { ...args, p_codigo: codigo } : args);
+        // Banco ainda sem a versão que aceita o código: confirma só pelo número
+        if (codigo && error && (error.code === "PGRST202" || /could not find the function/i.test(String(error.message || "")))) {
+          /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+          ({ data, error } = await (createClient() as any).rpc("confirmar_presenca", args));
+        }
         if (error) {
           const m = String(error.message || "");
           if (m.includes("nome_invalido")) return mostrarErro("nome", MSG.nome);
