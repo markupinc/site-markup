@@ -24,11 +24,12 @@ type Fase = "parado" | "girando" | "revelando" | "ganhou";
 const CHAVE_SENHA = "markup_lista_senha"; // a mesma da /convite/lista e /convite/envio
 const CHAVE_SALVO = "markup_sorteio_v1";
 const DURACOES = [
-  { s: 6, rotulo: "Rápido (6 s)" },
-  { s: 10, rotulo: "Normal (10 s)" },
-  { s: 15, rotulo: "Suspense (15 s)" },
+  { s: 15, rotulo: "15 s" },
+  { s: 20, rotulo: "20 s" },
+  { s: 30, rotulo: "30 s" },
 ];
-const AJUSTES_PADRAO: Ajustes = { fonte: "convidados", duracao: 10, som: true, tirarGanhadores: true };
+const AJUSTES_PADRAO: Ajustes = { fonte: "convidados", duracao: 20, som: true, tirarGanhadores: true };
+const CORRIDA = 0.25; // primeira parte do giro em velocidade máxima, o resto freando
 const SALVO_VAZIO: Salvo = { ganhadores: [], fora: [], extras: [], ajustes: AJUSTES_PADRAO };
 const NOMES_PREVIA = [
   "Ana Beatriz Costa", "Bruno Henrique Lima", "Carla Menezes", "Daniel Albuquerque", "Eduarda Ramos",
@@ -167,9 +168,20 @@ function Rolo({ nomes, derivando, api, som }: { nomes: string[]; derivando: bool
       if (g) {
         const x = Math.min(1, (agora - g.inicio) / g.dur);
         const S = g.alvo - g.p0;
-        // Sai disparado e vai freando (ease-out cúbico): os últimos nomes passam bem devagar
-        pos.current = g.p0 + S * (1 - Math.pow(1 - x, 3));
-        vel = (3 * S * Math.pow(1 - x, 2)) / (g.dur / 1000);
+        // Corre no máximo por 25% do tempo e depois freia (cúbico) até parar: os últimos nomes passam um a um.
+        // Distância = v·a·D + v·(1−a)·D/3  →  v = S / (D·(a + (1−a)/3))
+        const D = g.dur / 1000;
+        const v = S / (D * (CORRIDA + (1 - CORRIDA) / 3));
+        const t = x * D;
+        if (t < CORRIDA * D) {
+          pos.current = g.p0 + v * t;
+          vel = v;
+        } else {
+          const Tb = (1 - CORRIDA) * D;
+          const u = (t - CORRIDA * D) / Tb;
+          pos.current = g.p0 + v * CORRIDA * D + ((v * Tb) / 3) * (1 - Math.pow(1 - u, 3));
+          vel = v * Math.pow(1 - u, 2);
+        }
         if (x >= 1) {
           pos.current = g.alvo;
           giro.current = null;
@@ -296,7 +308,12 @@ function useConfete() {
     }
   }, []);
 
-  return { tela, soltar };
+  /** Some com o confete na hora (ganhador ausente: não é para festejar). */
+  const limpar = useCallback(() => {
+    papeis.current = [];
+  }, []);
+
+  return { tela, soltar, limpar };
 }
 
 // ---------- dados ----------
@@ -316,7 +333,12 @@ function lerSalvo(): Salvo {
       ganhadores: Array.isArray(bruto.ganhadores) ? bruto.ganhadores : [],
       fora: Array.isArray(bruto.fora) ? bruto.fora : [],
       extras: Array.isArray(bruto.extras) ? bruto.extras : [],
-      ajustes: { ...AJUSTES_PADRAO, ...(bruto.ajustes || {}) },
+      ajustes: (() => {
+        const a: Ajustes = { ...AJUSTES_PADRAO, ...(bruto.ajustes || {}) };
+        // Durações antigas (6/10 s) viram o padrão novo
+        if (!DURACOES.some((d) => d.s === a.duracao)) a.duracao = AJUSTES_PADRAO.duracao;
+        return a;
+      })(),
     };
   } catch {
     return SALVO_VAZIO;
@@ -347,7 +369,8 @@ export default function Sorteio({ previa }: { previa: boolean }) {
   if (!somRef.current) somRef.current = new Som();
   const som = somRef.current;
   const api = useRef<RoloApi | null>(null);
-  const { tela, soltar } = useConfete();
+  const { tela, soltar, limpar } = useConfete();
+  const segundaLeva = useRef(0);
   const { ajustes, ganhadores, fora, extras } = salvo;
   som.ligado = ajustes.som;
 
@@ -470,7 +493,7 @@ export default function Sorteio({ previa }: { previa: boolean }) {
           setFase("ganhou");
           soltar();
           som.fanfarra();
-          window.setTimeout(soltar, 1400);
+          segundaLeva.current = window.setTimeout(soltar, 1400);
         }, 1100);
       },
     });
@@ -481,6 +504,22 @@ export default function Sorteio({ previa }: { previa: boolean }) {
     setGanhador(null);
     setFase("parado");
   }, [fase]);
+
+  /** Ganhador não está no evento: desfaz o prêmio, tira do sorteio e volta para sortear de novo. */
+  function ausente(e: React.MouseEvent) {
+    e.stopPropagation();
+    if (!ganhador) return;
+    const g = ganhador;
+    setSalvo((st) => ({
+      ...st,
+      ganhadores: st.ganhadores.filter((x) => !(x.id === g.id && x.em === g.em)),
+      fora: st.fora.includes(g.id) ? st.fora : [...st.fora, g.id],
+    }));
+    window.clearTimeout(segundaLeva.current);
+    limpar();
+    setGanhador(null);
+    setFase("parado");
+  }
 
   function telaCheia() {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -644,6 +683,9 @@ export default function Sorteio({ previa }: { previa: boolean }) {
             <div className={s.nomeGanhador}>{ganhador.nome}</div>
             {ganhador.detalhe && <div className={s.detalheGanhador}>{ganhador.detalhe}</div>}
             <div className={s.dicaProximo}>Espaço ou clique para o próximo sorteio</div>
+            <button type="button" className={s.botaoAusente} onClick={ausente}>
+              Não está aqui? Tirar e sortear de novo
+            </button>
           </div>
         </div>
       )}
@@ -733,7 +775,7 @@ export default function Sorteio({ previa }: { previa: boolean }) {
             <div className={s.grupoTitulo}>
               Participantes ({participantes.length} de {todos.length})
             </div>
-            <p className={s.painelTexto}>Desmarque quem não está no evento.</p>
+            <p className={s.painelTexto}>Use &quot;Tirar&quot; para quem não está no evento ou não deve concorrer.</p>
             <div className={s.linhaExtra}>
               <input
                 className={s.painelInput}
@@ -750,16 +792,21 @@ export default function Sorteio({ previa }: { previa: boolean }) {
             <ul className={s.listaParticipantes}>
               {listaPainel.map((p) => {
                 const ganhou = idsGanhadores.has(p.id);
+                const estaFora = fora.includes(p.id);
                 return (
-                  <li key={p.id}>
-                    <label className={s.check}>
-                      <input type="checkbox" checked={!fora.includes(p.id)} onChange={() => alternarFora(p.id)} />
+                  <li key={p.id} className={estaFora ? s.linhaFora : undefined}>
+                    <span className={s.nomeLista}>
                       {p.nome}
                       {ganhou && <span className={s.seloGanhou}>ganhou</span>}
-                    </label>
-                    {p.id.startsWith("extra-") && (
-                      <button type="button" className={s.linkBotao} onClick={() => removerExtra(p.id)}>
+                      {estaFora && <span className={s.seloFora}>fora</span>}
+                    </span>
+                    {p.id.startsWith("extra-") ? (
+                      <button type="button" className={s.botaoTirar} onClick={() => removerExtra(p.id)}>
                         Remover
+                      </button>
+                    ) : (
+                      <button type="button" className={estaFora ? s.botaoVoltar : s.botaoTirar} onClick={() => alternarFora(p.id)}>
+                        {estaFora ? "Voltar" : "Tirar"}
                       </button>
                     )}
                   </li>
