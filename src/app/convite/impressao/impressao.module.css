@@ -1,0 +1,248 @@
+/* Lista de convidados para imprimir (A4). Na tela: folha branca com a barra de opções em cima. */
+
+.raiz {
+  min-height: 100vh;
+  background: #eef3f6;
+  color: #0a0a0a;
+  font-family: var(--font-inter), sans-serif;
+  padding-bottom: 40px;
+}
+
+/* ---- entrada ---- */
+.entrada {
+  margin: 0 auto;
+  padding: 12vh 16px 0;
+  width: min(380px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.entradaTitulo {
+  margin: 14px 0 0;
+  font-family: var(--font-poppins), sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+}
+.entradaTexto {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: #6b6b6b;
+}
+.input {
+  width: 100%;
+  font: inherit;
+  font-size: 16px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid #cfdbe3;
+  background: #fff;
+  text-align: center;
+}
+.botao {
+  width: 100%;
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 700;
+  font-size: 15px;
+  padding: 11px;
+  border: 0;
+  border-radius: 10px;
+  background: #00aeef;
+  color: #fff;
+  cursor: pointer;
+}
+.botao:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.erro {
+  margin: 0;
+  font-size: 13px;
+  color: #c62828;
+}
+
+/* ---- barra (só na tela) ---- */
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px clamp(12px, 3vw, 32px);
+  background: #fff;
+  border-bottom: 1px solid #dde7ee;
+}
+.opcoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+.grupo {
+  display: flex;
+  gap: 6px;
+}
+.opcao,
+.opcaoAtiva,
+.botaoImprimir {
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #cfdbe3;
+  background: #fff;
+  color: #0a0a0a;
+  cursor: pointer;
+}
+.opcaoAtiva {
+  background: #0a0a0a;
+  border-color: #0a0a0a;
+  color: #fff;
+}
+.opcao:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.botaoImprimir {
+  background: #00aeef;
+  border-color: #00aeef;
+  color: #fff;
+  padding: 8px 22px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ---- folha ---- */
+.folha {
+  width: min(210mm, calc(100% - 24px));
+  margin: 24px auto 0;
+  padding: 14mm 14mm 18mm;
+  background: #fff;
+  box-shadow: 0 10px 40px -20px rgba(0, 45, 75, 0.35);
+}
+.cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 10px;
+  margin-bottom: 12px;
+  border-bottom: 2px solid #0a0a0a;
+}
+.cabecalhoTexto {
+  text-align: right;
+}
+.titulo {
+  font-family: var(--font-poppins), sans-serif;
+  font-weight: 700;
+  font-size: 17px;
+}
+.sub {
+  font-size: 12px;
+  color: #444;
+  margin-top: 2px;
+}
+.sub:first-letter {
+  text-transform: uppercase;
+}
+
+.tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.tabela thead {
+  display: table-header-group; /* repete o cabeçalho em cada página impressa */
+}
+.tabela th {
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #444;
+  padding: 6px 8px;
+  border-bottom: 1.5px solid #0a0a0a;
+}
+.tabela td {
+  padding: 6.5px 8px;
+  border-bottom: 1px solid #d9d9d9;
+  vertical-align: middle;
+}
+.tabela tr {
+  break-inside: avoid;
+}
+.tabela tbody tr:nth-child(even) td {
+  background: #f6f8f9;
+}
+.nome {
+  font-weight: 600;
+}
+.colNum {
+  width: 34px;
+  text-align: right !important;
+  color: #666;
+  font-variant-numeric: tabular-nums;
+}
+.colZap {
+  width: 140px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.colConf {
+  width: 90px;
+  white-space: nowrap;
+}
+.colPresenca {
+  width: 70px;
+  text-align: center !important;
+}
+.caixa {
+  display: inline-block;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #0a0a0a;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+.vazio {
+  text-align: center;
+  color: #6b6b6b;
+  padding: 24px 0;
+}
+
+/* ---- impressão ---- */
+@page {
+  size: A4;
+  margin: 12mm 12mm 14mm;
+}
+@media print {
+  .raiz {
+    background: #fff;
+    padding: 0;
+  }
+  .barra {
+    display: none;
+  }
+  .folha {
+    width: auto;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+  }
+  .tabela tbody tr:nth-child(even) td {
+    background: #f3f3f3;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

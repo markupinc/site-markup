@@ -17,7 +17,7 @@ import s from "./sorteio.module.css";
 type Pessoa = { id: string; nome: string; detalhe?: string };
 type Fonte = "convidados" | "confirmados";
 type Ganhador = { id: string; nome: string; detalhe?: string; em: string };
-type Ajustes = { fonte: Fonte; duracao: number; som: boolean; tirarGanhadores: boolean };
+type Ajustes = { fonte: Fonte; duracao: number; som: boolean; musica: boolean; tirarGanhadores: boolean };
 type Salvo = { ganhadores: Ganhador[]; fora: string[]; extras: Pessoa[]; ajustes: Ajustes };
 type Fase = "parado" | "girando" | "revelando" | "ganhou";
 
@@ -28,7 +28,7 @@ const DURACOES = [
   { s: 20, rotulo: "20 s" },
   { s: 30, rotulo: "30 s" },
 ];
-const AJUSTES_PADRAO: Ajustes = { fonte: "convidados", duracao: 20, som: true, tirarGanhadores: true };
+const AJUSTES_PADRAO: Ajustes = { fonte: "convidados", duracao: 20, som: true, musica: true, tirarGanhadores: true };
 const CORRIDA = 0.25; // primeira parte do giro em velocidade máxima, o resto freando
 const SALVO_VAZIO: Salvo = { ganhadores: [], fora: [], extras: [], ajustes: AJUSTES_PADRAO };
 const NOMES_PREVIA = [
@@ -113,6 +113,125 @@ class Som {
     });
     [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f) => this.nota(f, t + 0.45, 1.8, 0.07, "triangle"));
     [261.63, 130.81].forEach((f) => this.nota(f, t + 0.45, 1.8, 0.09, "sine"));
+  }
+
+  // ---- música de suspense (toda sintetizada) ----
+  private ruidoBuf: AudioBuffer | null = null;
+  private ruido(ctx: AudioContext): AudioBuffer {
+    if (!this.ruidoBuf) {
+      const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+      const d = b.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      this.ruidoBuf = b;
+    }
+    return this.ruidoBuf;
+  }
+  /** Batida grave de coração (bumbo curto com o tom caindo). */
+  private batida(ctx: AudioContext, t: number, destino: AudioNode, volume: number) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(95, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(volume, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+    o.connect(g);
+    g.connect(destino);
+    o.start(t);
+    o.stop(t + 0.25);
+  }
+  /** Toque de caixa (ruído filtrado) para o rufar. */
+  private caixa(ctx: AudioContext, t: number, destino: AudioNode, volume: number) {
+    const src = ctx.createBufferSource();
+    src.buffer = this.ruido(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1900;
+    bp.Q.value = 0.7;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(volume, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(destino);
+    src.start(t, Math.random() * 0.8, 0.09);
+  }
+  /**
+   * Trilha de suspense do tamanho exato do giro: drone grave que sobe e abre,
+   * coração que acelera e rufar de tambor crescendo até o nome parar.
+   */
+  suspense(duracaoS: number) {
+    const ctx = this.pronto();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.03;
+    const fim = t0 + duracaoS;
+    const saida = ctx.createGain();
+    saida.gain.value = 1;
+    saida.connect(ctx.destination);
+
+    // Drone: cordas graves desafinadas, filtro abrindo e tom subindo ~2 semitons
+    const filtro = ctx.createBiquadFilter();
+    filtro.type = "lowpass";
+    filtro.Q.value = 5;
+    filtro.frequency.setValueAtTime(160, t0);
+    filtro.frequency.exponentialRampToValueAtTime(2400, fim);
+    const gd = ctx.createGain();
+    gd.gain.setValueAtTime(0.0001, t0);
+    gd.gain.exponentialRampToValueAtTime(0.05, t0 + 1.5);
+    gd.gain.linearRampToValueAtTime(0.1, fim);
+    gd.gain.exponentialRampToValueAtTime(0.0001, fim + 0.3);
+    filtro.connect(gd);
+    gd.connect(saida);
+    for (const [f, det] of [[55, 0], [55, 9], [82.41, -6], [110, 4], [116.54, -3]]) {
+      const o = ctx.createOscillator();
+      o.type = "sawtooth";
+      o.detune.value = det;
+      o.frequency.setValueAtTime(f, t0);
+      o.frequency.linearRampToValueAtTime(f * 1.122, fim);
+      o.connect(filtro);
+      o.start(t0);
+      o.stop(fim + 0.35);
+    }
+
+    // Coração: "tum-tum" cada vez mais rápido e mais forte
+    let t = t0 + 0.4;
+    let intervalo = 1.05;
+    while (t < fim - 0.35) {
+      const prog = (t - t0) / duracaoS;
+      this.batida(ctx, t, saida, 0.25 + prog * 0.3);
+      this.batida(ctx, t + 0.17, saida, 0.16 + prog * 0.2);
+      t += intervalo;
+      intervalo = Math.max(0.4, intervalo * 0.95);
+    }
+
+    // Rufar: começa na metade do giro, baixinho, e cresce até o fim
+    const inicioRufo = t0 + duracaoS * 0.45;
+    for (let h = inicioRufo; h < fim; h += 1 / 17) {
+      const prog = (h - inicioRufo) / (fim - inicioRufo);
+      this.caixa(ctx, h + (Math.random() - 0.5) * 0.008, saida, 0.012 + prog * prog * 0.13);
+    }
+  }
+  /** Prato na hora em que o nome para. */
+  prato() {
+    const ctx = this.pronto();
+    if (!ctx) return;
+    const t = ctx.currentTime + 0.01;
+    const src = ctx.createBufferSource();
+    src.buffer = this.ruido(ctx);
+    const hp = ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 4500;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(ctx.destination);
+    src.start(t, 0, 1);
+    this.batida(ctx, t, ctx.destination, 0.6);
   }
 }
 
@@ -480,11 +599,13 @@ export default function Sorteio({ previa }: { previa: boolean }) {
     const escolhido = baralho[indice];
     setPainel(false);
     setFase("girando");
+    if (ajustes.som && ajustes.musica) som.suspense(ajustes.duracao);
     api.current.girar({
       indice,
       duracaoS: ajustes.duracao,
       comSom: ajustes.som,
       aoParar: () => {
+        if (ajustes.som && ajustes.musica) som.prato();
         setFase("revelando");
         window.setTimeout(() => {
           const g: Ganhador = { id: escolhido.id, nome: escolhido.nome, detalhe: escolhido.detalhe, em: new Date().toISOString() };
@@ -497,7 +618,7 @@ export default function Sorteio({ previa }: { previa: boolean }) {
         }, 1100);
       },
     });
-  }, [fase, baralho, ajustes.duracao, ajustes.som, som, soltar]);
+  }, [fase, baralho, ajustes.duracao, ajustes.som, ajustes.musica, som, soltar]);
 
   const proximo = useCallback(() => {
     if (fase !== "ganhou") return;
@@ -746,6 +867,10 @@ export default function Sorteio({ previa }: { previa: boolean }) {
             <label className={s.check}>
               <input type="checkbox" checked={ajustes.som} onChange={(e) => mudarAjuste("som", e.target.checked)} />
               Som (catraca e fanfarra)
+            </label>
+            <label className={s.check}>
+              <input type="checkbox" checked={ajustes.musica} disabled={!ajustes.som} onChange={(e) => mudarAjuste("musica", e.target.checked)} />
+              Música de suspense durante o giro
             </label>
           </div>
 
